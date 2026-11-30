@@ -6,7 +6,14 @@ import { uid, num, sum, plural } from '../core/util.js';
 export const EQUIPMENT = ['Crane', 'Truck', 'Generator', 'Welding machine', 'Mixer', 'Vibrator', 'Pump', 'Excavator', 'Forklift', 'Scaffolding'];
 export const EQUIP_STATES = ['Active', 'Idle', 'Breakdown'];
 export const MATERIAL_UNITS = ['pcs', 'kg', 't', 'm', 'm²', 'm³', 'bags', 'lot'];
-export const DELAY_CAUSES = ['Weather', 'Material', 'Equipment', 'Inspection', 'Client instruction', 'Access', 'Rework', 'Power', 'Other'];
+// 3.21.0 (GM, 30 Nov, ops rollout): 7 causes, the same in Central Hub. An old report keeps its own word (shown as written,
+// and kept as the picked chip when an old delay is opened); the totals read it as one of the 7 (map approved 30 Nov).
+export const DELAY_CAUSES = ['Weather', 'Material', 'Client', 'Manpower', 'Equipment', 'Permit', 'Other'];
+export const OLD_DELAY_CAUSES = { Inspection: 'Permit', 'Client instruction': 'Client', Access: 'Other', Rework: 'Other', Power: 'Other',
+  'Material not on site': 'Material', 'Client instruction or approval': 'Client', 'Drawings or information': 'Client', 'Access to the work area': 'Other' };
+export const delayCause = c => OLD_DELAY_CAUSES[String(c || '').trim()] || String(c || '').trim();
+/** The chips for a delay: the 7 causes, plus the delay's own old cause when it has one that is no longer offered. */
+export const causeChoices = cur => (cur && !DELAY_CAUSES.includes(cur) ? [...DELAY_CAUSES, cur] : DELAY_CAUSES);
 export const PARTIES = ['Client', 'Contractor', 'Supplier', 'Subcontractor', 'Authority', 'Weather'];
 export const INCIDENTS = ['Near miss', 'First aid', 'Injury, lost time', 'Damage', 'Other'];
 
@@ -68,7 +75,7 @@ export function dayMeta(r) {
     received: (r.received || []).filter(x => String(x.name || '').trim()).map(x => ({ name: x.name.trim(), qty: num(x.qty) ?? 0, unit: x.unit || '', note: String(x.note || '').trim() })),
     attention: (r.attention || []).map(x => String(x.text || '').trim()).filter(Boolean),   // 2.7.0
     safety: { status: s.incident ? s.kind || 'Incident' : 'None', toolboxTalk: !!s.toolbox, ppe: [...((r.start || {}).ppe || [])], notes: s.incident && String(s.note || '').trim() ? [s.note.trim()] : [] },
-    delays: delays.map(d => ({ k: d.cause, h: num(d.hours) ?? 0 })),
+    delays: delays.map(d => ({ k: delayCause(d.cause), h: num(d.hours) ?? 0 })),
     delayItems: delays.map(d => ({
       cause: d.cause, party: d.party || '', ...(d.taskId ? { taskId: d.taskId } : {}), hours: num(d.hours) ?? 0,
       idlePeople: num(d.idlePeople) ?? 0, idleEquipment: String(d.idleEquipment || '').trim(), note: String(d.note || '').trim(),

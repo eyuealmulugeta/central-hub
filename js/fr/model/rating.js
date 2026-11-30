@@ -49,11 +49,11 @@ export const addisTime = ms => addis(ms);
 
 /**
  * 2.27.0 Engagement (owner, 2 Nov): checks of equal weight: photos spread over morning, midday and afternoon;
- * most parts filled in (6 of 8); attendance marked on time (within an hour of the start); the report sent before 17:30
+ * most parts filled in (6 of 8); attendance marked on time (within an hour of the start); the report sent before 18:00 (3.21.0, GM 30 Nov: reports due at 18:00; was 17:30)
  * the same day (2.37.0, owner: was 18:00; a report not sent yet is a ✗); 2.37.0: progress entered, every work item
  * with a quantity or a % done. Each check says what it found.
  */
-export const SENT_BY = 1050;   // 17:30
+export const SENT_BY = 1080;   // 18:00 (3.21.0; was 1050 = 17:30)
 export function engageChecks(r, nowMs = Date.now()) {
   const thirds = [...new Set((r.photos || []).map(p => thirdOf(p.at)).filter(Boolean))];
   const d = r.done || {};
@@ -70,7 +70,7 @@ export function engageChecks(r, nowMs = Date.now()) {
     { k: 'photos', label: 'Photos spread over the day', v: thirds.length / 3, why: thirds.length ? `${thirds.length} of 3 parts: ${thirds.join(', ')}` : 'No photos' },   // 3.1.0: each part named once
     { k: 'filled', label: 'Most sections filled in', v: filled >= 6 ? 1 : filled / 6, why: `${filled} of 8` },
     { k: 'att', label: `Attendance marked by ${due}`, v: crewM == null ? 0 : crewM <= startM + 60 ? 1 : 0, why: crewM == null ? 'Not marked' : `at ${addis(crewAt)}` },   // 3.1.0: the cutoff shown
-    { k: 'sent', label: 'Report sent before 17:30', v: sentAt && sentM != null && sentM < SENT_BY ? 1 : 0, why: sentAt ? `at ${addis(sentAt)}` : r._sent ? 'Sent' : sentM < SENT_BY ? 'Not sent yet' : 'Not sent by 17:30' },
+    { k: 'sent', label: 'Report sent before 18:00', v: sentAt && sentM != null && sentM < SENT_BY ? 1 : 0, why: sentAt ? `at ${addis(sentAt)}` : r._sent ? 'Sent' : sentM < SENT_BY ? 'Not sent yet' : 'Not sent by 18:00' },
     { k: 'progress', label: 'Progress entered', v: items.length ? withQty / items.length : 0, why: items.length ? `${withQty} of ${items.length} work items with a quantity or %` : 'No work items' },
   ];
 }
@@ -109,5 +109,5 @@ export const RATE_WORD = { photos: 'Photo times', data: 'Data strength', engage:
 /** "Rating 4.2/5 · Photo times 5 · Data strength 4 · Engagement 3.3 · Grammar 5" */
 export const rateLine = x => `Rating ${x.v}/5 · ${Object.entries(x.parts).map(([k, p]) => `${RATE_WORD[k]} ${p.v}`).join(' · ')}`;
 
-/** 2.27.0: the engagement checks as lines, "✓ Report sent before 17:30 · at 17:12", shown whenever a report is sent or opened. */
+/** 2.27.0: the engagement checks as lines, "✓ Report sent before 18:00 · at 17:12", shown whenever a report is sent or opened. */
 export const checkLines = x => ((x.parts.engage || {}).checks || []).map(c => `${c.v >= 1 ? '✓' : c.v > 0 ? '◐' : '✗'} ${c.label} · ${c.why}`);

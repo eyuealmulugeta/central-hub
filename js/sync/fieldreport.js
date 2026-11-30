@@ -3,6 +3,7 @@
 // that data (action 'export', see apps-script/field-report-export.gs) and turns
 // it into Central Hub daily reports waiting for the Office to confirm.
 
+import { DELAY_CAUSES as FR_DELAY_CAUSES, delayCause } from '../fr/model/day.js';   // ops Week 1
 import { ratingOf } from '../engine/crewratings.js';
 import { statusOf, activitiesOf, cleanActivities, cleanText, cleanLink, cleanEmail, LIMITS } from '../engine/deployment.js';
 import { targetFor } from '../engine/calendar.js';
@@ -317,7 +318,7 @@ export function importFieldReports(ws, payload, { hoursPerDay = 8, addTrades = t
         history: meta.history || [],   // v0.37.0: every step with its time (script history)
         position: meta.position || '', location: meta.location || '', activities: meta.activities || [],
         hours: meta.hours || null, tempC: meta.weather?.tempC ?? null, ground: meta.weather?.ground || '',
-        delays: meta.delays || [],
+        delays: (meta.delays || []).map(d => (d && d.k ? { ...d, k: delayCause(d.k) } : d)),
         pressedAt: meta.pressedAt || '', receivedAt: meta.uploadedAt || '',   // v0.30.0: a report sent offline shows both times
         attention: Array.isArray(meta.attention) ? meta.attention.map(String).filter(Boolean) : [],   // v0.30.0: a serious issue for the client (Field Report 2.7.0)
         safety: meta.safety?.status || '', toolbox: meta.safety ? !!meta.safety.toolboxTalk : null, safetyNotes: meta.safety?.notes || [],
@@ -329,7 +330,7 @@ export function importFieldReports(ws, payload, { hoursPerDay = 8, addTrades = t
         rating: ratingOf(meta.rating),   // v0.67.0: Field Report's rating of the report out of 5 (2.18.0 and later)
         // structured entries, sent once Field Report works from this project's lists (see buildSetup)
         work: meta.work || [], milestones: meta.milestones || [], attendance: meta.attendance || [],
-        delayItems: meta.delayItems || [], received: meta.received || [], instructions: meta.instructions || [],
+        delayItems: (meta.delayItems || []).map(d => (d && d.cause ? { ...d, cause: delayCause(d.cause) } : d)), received: meta.received || [], instructions: meta.instructions || [],
         // an older report of the same day that this one replaced (its number), shown on the report
         ...(droppedOn.has(meta.date) ? { replaced: droppedOn.get(meta.date) || '?' } : {}),
         ...(others.length ? { older: others } : {}),   // v0.24.0: every other report of the day, listed under this one
@@ -372,7 +373,8 @@ export function importFieldReports(ws, payload, { hoursPerDay = 8, addTrades = t
 }
 
 export const SETUP_VERSION = 1;
-export const DELAY_CAUSES = ['Weather', 'Material not on site', 'Equipment', 'Manpower', 'Client instruction or approval', 'Drawings or information', 'Access to the work area', 'Other'];
+// ops Week 1 (owner, 30 Nov): the same 7 causes as Field Report (js/fr/model/day.js); old words are read as one of them
+export const DELAY_CAUSES = FR_DELAY_CAUSES;
 export const DELAY_PARTIES = ['Client', 'Supplier', 'Weather', 'Amistad', 'Other'];
 /** The owner's request types (25 Oct 2026); Field Report gets them with the next Send lists. */
 export const REQUEST_CATEGORIES = ['Manpower', 'Material', 'Equipment', 'Tool', 'Other'];

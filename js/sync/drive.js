@@ -18,6 +18,20 @@ const toBase64 = text => {
 export const saveToDrive = (name, text, mimeType = 'application/json', opts = {}) => saveBase64(name, toBase64(text), mimeType, opts);
 
 /** The same for a file already read as base64 (a PDF or photo chosen on this computer). */
+/**
+ * ops Week 1 (W2, W3): an approved weekly report waits in Drive (_system/Weekly waiting) until Monday 08:30, when the Drive
+ * script (Drive script v12, weeklySend) moves it to its folder and emails it to the one address `to` (the GM who approved it).
+ */
+export async function holdWeekly({ name, dataBase64, folder, to, subject, text }) {
+  const { endpoint, token } = driveConfig.get();
+  if (!endpoint || !token) throw new Error('Enter the web app URL and shared secret first');
+  const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token, action: 'weeklyHold', name, pdfBase64: dataBase64, folder, to, subject, text }) });
+  const out = await res.json();
+  if (!out.ok || !out.held) throw new Error(out.ok || /decode|undefined|null/i.test(out.error || '') ? 'The Drive script is older than v12: paste the new version and deploy it.' : out.error || 'Not held in Drive');
+  return out;
+}
+
 export async function saveBase64(name, dataBase64, mimeType, { folder = '', pdf = false } = {}) {
   const { endpoint, token } = driveConfig.get();
   if (!endpoint || !token) throw new Error('Enter the web app URL and shared secret first');

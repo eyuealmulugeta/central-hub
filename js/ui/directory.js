@@ -233,7 +233,7 @@ export const actions = {
   mpAdd(el, c) {
     const name = (typeof prompt === 'function' ? prompt('Full name of the new person:') : '') || '';
     if (!name.trim()) return;
-    const p = { id: uid('st'), name: name.trim(), title: table === 'crew' ? 'Labourer' : '', department: '', projectId: '', status: 'active', started: c.today,
+    const p = { id: uid('st'), name: name.trim(), title: table === 'crew' ? 'Helper/general labourer' : '', department: '', projectId: '', status: 'active', started: c.today,
       agreement: {}, documents: [], notes: '', level: 'crew', accountEmail: '', assignments: [], ...stamp(), ...addedStamp(store.profile?.name || store.user?.name || store.user?.email, c.today) };
     store.updateCompany(co => co.staff.push(p));
     // v0.46.0: the person may fill in their own details (Fayda ID or passport, photo) with a 7-day link

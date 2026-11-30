@@ -8,7 +8,8 @@ import { COUNTRY_CODES, countryList, countryName } from './countries.js';
 /** How long a link stays open: one person (until used), or a crew link that takes as many people as come. */
 export const LINK_DAYS = { one: 7, crew: 3 };
 /** The trades of the site (the same list as Field Report's), with "Other" for one not listed. */
-export const TRADES = ['Foreman', 'Site supervision', 'Site Technician', 'Welder / fitter', 'Rigger / erector', 'Crane operator', 'Mason', 'Carpenter', 'Steel fixer', 'Electrician', 'Plumber', 'Painter', 'Driver', 'Labourer'];
+// ops Week 1 (owner, 30 Nov): the 12 approved trades (a link normally carries the directory's own list)
+export const TRADES = ['Foreman', 'Welder', 'Steel/prefab erector', 'Electrician', 'Plumber', 'Helper/general labourer', 'Crane operator', 'Painter', 'Carpenter', 'Rigger', 'Mason', 'Cladding installer'];
 /** The fields a form may hold. Must match crewFormOk() in firestore.rules. */
 export const FORM_FIELDS = ['id', 'link', 'doc', 'name', 'gender', 'birthday', 'nationality', 'phone', 'address', 'emergency', 'emergencyPhone', 'trade',
   'idNumber', 'fin', 'passportNumber', 'passportExpiry', 'idExpiry', 'certificate', 'photo', 'idFront', 'idBack', 'passportImage', 'at', 'status'];

@@ -20,9 +20,8 @@ export const periodInput = (c, d, pics = {}) => ({
 });
 export const periodFileName = (c, d) => `${(TITLES[d.kind] || TITLES.custom).replace(/ /g, '-')}_${(c.project.name || '').replace(/[^A-Za-z0-9]+/g, '-')}_${d.period?.from || ''}_${d.period?.to || ''}.pdf`;
 
-export async function periodPdf(c, d) {
-  tell('Making the PDF…');
-  try {
+/** ops Week 1 (W2): the report PDF as a blob, with how many photos could not be read (also used when the GM approves a weekly report). */
+export async function periodBlob(c, d) {
     const JsPDF = await loadPdfLib();
     const code = c.project.fieldCode || '';
     const photos = [];
@@ -34,8 +33,14 @@ export async function periodPdf(c, d) {
     }
     const logo = await asDataUrl('assets/fr/icon-192.png');
     const doc = buildPeriodPdf(JsPDF, periodInput(c, d, { logo, photos }));
-    downloadFile(new File([doc.output('blob')], periodFileName(c, d), { type: 'application/pdf' }));
-    const missing = (d.photos || []).length - photos.length;
+    return { blob: doc.output('blob'), name: periodFileName(c, d), missing: (d.photos || []).length - photos.length };
+}
+
+export async function periodPdf(c, d) {
+  tell('Making the PDF…');
+  try {
+    const { blob, missing } = await periodBlob(c, d);
+    downloadFile(new File([blob], periodFileName(c, d), { type: 'application/pdf' }));
     tell(`✓ ${periodFileName(c, d)} downloaded.${missing > 0 ? ` ${missing} photo${missing > 1 ? 's' : ''} could not be read from Drive.` : ''}`);
   } catch (err) { tell(`The PDF could not be made: ${err?.message || err}`); }
 }

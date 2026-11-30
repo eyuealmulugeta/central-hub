@@ -6,15 +6,16 @@
 import { store } from '../core/store.js';
 import { isOut, poPublic } from '../engine/purchases.js';   // v1.4.0 (R6)
 import { METHODS, invoiceLines, makeDoc, nextNumber, docTotals } from '../engine/billing.js';
-import { reportSnapshot, weekOf, monthOf, photoPool, PHOTOS_MIN, PHOTOS_MAX } from '../engine/report.js';
-import { periodPdf } from './periodpdf.js';   // v1.58.0 (owner R8): layout A
+import { reportSnapshot, weekOf, monthOf, photoPool, PHOTOS_MIN, PHOTOS_MAX, weeklyMail, mondayAfter } from '../engine/report.js';
+import { periodPdf, periodBlob } from './periodpdf.js';   // v1.58.0 (owner R8): layout A
 import { periodSheets, periodXlsxName } from '../engine/periodxlsx.js';   // v1.67.0 (owner R7)
 import { xlsxBytes } from '../core/xlsxwrite.js';
 import { billingOf } from '../engine/billing.js';
 import { archiveFolder } from '../engine/logsheet.js';
+import { isGM } from '../engine/expenses.js';   // ops Week 1 (W4)
 import { projectCode } from '../engine/docref.js';
 import { downloadText } from '../core/util.js';
-import { saveBase64 } from '../sync/drive.js';
+import { saveBase64, holdWeekly } from '../sync/drive.js';
 import { mailReady } from '../sync/mail.js';
 import { performanceReport } from '../engine/performance.js';
 import { paySheet, delayRecord } from '../engine/site.js';
@@ -620,6 +621,8 @@ export function render(c) {
         <button class="btn" data-act="periodPdf" title="The report as a PDF in the daily report's layout: page 1 the data, then the photos">PDF</button>
         <button class="btn" data-act="periodXlsx" title="The report as an Excel workbook: Summary with formulas, Daily, Manpower, Work, Progress, Delays, Requests, Materials">Excel</button>
         ${draft && store.canApprove ? html`<button class="btn primary" data-act="advance">Approve and issue</button>` : ''}
+        ${!draft && isAutoWeekly(doc) ? (doc.mail?.held ? html`<span class="chip info" title="Drive script v12 files it and emails it to this one address">Emailed to ${doc.mail.to} on Monday ${fmtFull(doc.mail.on)}, about 08:30</span>`
+          : html`<button class="btn" data-act="holdWeekly" title="Hold the PDF in Drive and email it to you only on Monday at about 08:30">Hold for Monday</button>`) : ''}
         ${draft || store.canApprove ? html`<button class="btn danger" data-act="remove">Delete</button>` : ''}
       </div>
       ${doc.auto && draft ? html`<p class="muted no-print">Made by itself when the ${doc.kind === 'monthly' ? 'month' : 'week'} ended, with ${(doc.photos || []).length} photos spread over the ${doc.kind === 'monthly' ? 'month' : 'week'}. Check it, change the photos if you want, then approve.</p>` : ''}
@@ -726,6 +729,25 @@ function periodWorkbook(c, d) {
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
 /** Saves the workbook to Drive: <CODE> <name>/Weekly and monthly reports/YYYY/MM. */
+/** ops Week 1: a weekly report the server drafted (Saturday 18:30), as opposed to one made by hand. */
+const isAutoWeekly = d => !!d && d.type === 'report' && d.kind === 'weekly' && !!d.auto;
+/** ops Week 1 (W2-W4): the PDF goes to Drive's waiting folder; Drive script v12 files it and emails it Monday ~08:30, to the approver only. */
+async function holdForMonday(c, doc) {
+  if (!doc) return;
+  if (!isGM({ role: store.role, ranks: store.ranks }) && !store.isAdmin && !store.isGMAdmin) { notice = 'Issued. Only the GM receives the weekly report by email; it was not held for Monday.'; store.notify(); return; }
+  const mail = weeklyMail({ project: c.project, doc, to: store.user?.email, sender: c.global.company?.name || 'Amistad Prefab' });
+  if (!mail) { notice = 'Issued. Your sign-in address could not be read, so the weekly report was not held for Monday.'; store.notify(); return; }
+  if (!mailReady()) { notice = 'Issued. The Drive script is not set up in this browser (Backup, Google Drive), so the weekly report was not held for Monday.'; store.notify(); return; }
+  const on = mondayAfter(doc.period.to), id = doc.id;
+  try {
+    notice = 'Issued. Making the weekly PDF for Monday…'; store.notify();
+    const { blob, name, missing } = await periodBlob(c, doc);
+    const out = await holdWeekly({ name, dataBase64: b64(new Uint8Array(await blob.arrayBuffer())), folder: archiveFolder(doc.period.from, c.project.fieldCode || projectCode(c.project), 'Weekly reports', c.project.name), ...mail });
+    store.update(ws => { const x = ws.docs.find(y => y.id === id); if (x) x.mail = { to: mail.to, held: out.id, on, at: new Date().toISOString() }; });
+    notice = `Issued. The PDF waits in Drive and is emailed to ${mail.to} only, on Monday ${fmtFull(on)} at about 08:30.${missing > 0 ? ` ${missing} photo${missing > 1 ? 's' : ''} could not be read from Drive.` : ''}`;
+  } catch (err) { notice = `Issued, but the weekly PDF was not held for Monday (${err?.message || err}). Press "Hold for Monday" to try again.`; }
+  store.notify();
+}
 function workbookToDrive(c, d) {
   const w = periodWorkbook(c, d);
   return saveBase64(w.name, b64(w.bytes), XLSX_TYPE, { folder: archiveFolder(d.period.from, w.code, 'Weekly and monthly reports', c.project.name) });
@@ -826,6 +848,8 @@ export const actions = {
     if (d.type === 'report' && d.data?.weekly && (d.photos || []).length < Math.min(PHOTOS_MIN, pool)) { notice = `Choose at least ${Math.min(PHOTOS_MIN, pool)} photos for the client first.`; return; }
     store.update(ws => {
       const doc = current(ws);
+      // ops Week 1 (W2): the server's weekly draft (Saturday 18:30) takes the reports that came in since, before it is frozen
+      if (isAutoWeekly(doc) && doc.status === 'draft') doc.data = reportSnapshot(c, doc.period.from, doc.period.to, { weekly: true });
       doc.status = next;
       if (doc.type === 'report') Object.assign(doc, { approvedBy: store.signature, approvedAt: c.today });
       if (doc.type === 'invoice' && next === 'paid') {
@@ -845,7 +869,11 @@ export const actions = {
       const doc = current(store.ws);
       if (doc) workbookToDrive(c, doc).then(out => { notice = `Issued. The Excel copy is in Drive (${out.name}).`; store.notify(); }).catch(err => { notice = `Issued. The Excel copy was not saved in Drive (${err.message}).`; store.notify(); });
     }
+    // ops Week 1 (W2-W4): the approved weekly report waits in Drive and is emailed to the approving GM only, Monday 08:30
+    if (d.type === 'report' && next === 'issued' && isAutoWeekly(d)) holdForMonday(c, current(store.ws));
   },
+  /** ops Week 1: try again to hold an issued weekly report for Monday (the Drive script was not reachable, or older). */
+  holdWeekly(el, c) { const d = current(c.ws); if (d && d.status === 'issued' && isAutoWeekly(d) && !d.mail?.held) holdForMonday(c, d);   },
   /** Email the document on screen: the dialog opens with the client's address and a covering note, both editable. */
   email(el, c) {
     const paper = document.querySelector('#view .paper');

@@ -61,11 +61,37 @@ export function autoDue(ws, today) {
   const has = (kind, from) => (ws.docs || []).some(d => d.type === 'report' && d.kind === kind && d.period?.from === from);
   const any = (f, t) => (ws.reports || []).some(r => r.date >= f && r.date <= t && approvedOf(r));
   const out = [];
-  const [wf, wt] = weekOf(fromDay(toDay(today) - 7));
-  if (wf >= AUTO_FROM && !has('weekly', wf) && any(wf, wt)) out.push({ kind: 'weekly', from: wf, to: wt });
+  // ops Week 1 (owner, 30 Nov): the weekly report is drafted on Saturday at 18:30 (saturdayDue), no longer here
   const [mf, mt] = monthOf(fromDay(toDay(`${today.slice(0, 7)}-01`) - 1));
   if (mt >= AUTO_FROM && !has('monthly', mf) && any(mf, mt)) out.push({ kind: 'monthly', from: mf, to: mt });
   return out;
+}
+
+/**
+ * ops Week 1 (owner, 30 Nov): the weekly report covers Monday to Saturday and is drafted on Saturday at 18:30 Addis Ababa
+ * (functions/index.js weeklyDraft); the GM approves it at 19:00. Only on a Saturday, once a week, with a daily report in the week.
+ */
+export const isSaturday = day => (toDay(day) + 4) % 7 === 6;
+export function saturdayDue(ws, today) {
+  if (!isSaturday(today)) return [];
+  const from = weekOf(today)[0];
+  const has = (ws.docs || []).some(d => d.type === 'report' && d.kind === 'weekly' && d.period?.from === from);
+  const any = (ws.reports || []).some(r => r.date >= from && r.date <= today && (approvedOf(r) || r.source === 'field'));
+  return from >= AUTO_FROM && !has && any ? [{ kind: 'weekly', from, to: today }] : [];
+}
+
+/** ops Week 1 (W3): the Monday after `day` (a Saturday gives the next day but one), when the approved weekly report is emailed at 08:30. */
+export const mondayAfter = day => { const n = toDay(day); return fromDay(n + ((8 - ((n + 4) % 7)) % 7 || 7)); };
+/** ops Week 1 (W2, W4): the email of an approved weekly report: to the one GM who approved it, nobody else. */
+export function weeklyMail({ project, doc, to, sender = 'Amistad Prefab' }) {
+  const addr = String(to || '').trim().toLowerCase();
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(addr)) return null;
+  const range = `${doc.period.from} to ${doc.period.to}`;
+  return { to: addr, subject: `Weekly report ${doc.number}, ${project.name || ''} (${range})`,
+    text: `Weekly report ${doc.number} for ${project.name || ''}, ${range} (Monday to Saturday), approved by ${doc.approvedBy || 'the GM'}.
+The PDF is attached and filed in Drive.
+
+${sender}` };
 }
 
 /** v1.58.0 (owner R8): up to 12 photos spread over the period, first and last day included. */

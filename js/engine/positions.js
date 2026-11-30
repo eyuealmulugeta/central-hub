@@ -11,7 +11,8 @@ const BASE_GROUPS = [
   ['Tier 1', ['Owner', 'General Manager', 'CEO', 'Board member']],
   ['Tier 2', ['Project Engineer', 'Project Coordinator', 'Chief Engineer', 'Accountant', 'HR', 'HSE Officer']],
   ['Tier 3', ['Site Engineer', 'Office Engineer', 'Architect', 'Draft person', 'QS', 'Procurement', 'Logistics', 'Foreman']],
-  ['Tier 4', ['Technician', 'Welder', 'Carpenter', 'Mason', 'Bar bender', 'Tiler', 'Plasterer', 'Painter', 'Plumber', 'Electrician', 'Skilled Labourer', 'Semi-skilled labor', 'Labourer', 'Daily labourer']],
+  // ops Week 1 (owner, 30 Nov; mapping approved 30 Nov): the 12 approved trades; Foreman stays in Tier 3 and is FOR in manpower
+  ['Tier 4', ['Welder', 'Steel/prefab erector', 'Electrician', 'Plumber', 'Helper/general labourer', 'Crane operator', 'Painter', 'Carpenter', 'Rigger', 'Mason', 'Cladding installer']],
   ['Tier 5', ['Security']],
 ];
 let EXTRA = [];   // [{ name, tier }] from company.extraPositions
@@ -23,6 +24,11 @@ export function setExtraPositions(list) {
   ROLE_GROUPS = BASE_GROUPS.map(([g, l], i) => [g, [...l, ...EXTRA.filter(x => x.tier === i + 1).map(x => x.name)]]);
   ROLES = ROLE_GROUPS.flatMap(([, l]) => l);
 }
+/** ops Week 1: the code of each approved trade (manpower lists and reports). Foreman keeps Tier 3 and counts as FOR. */
+export const TRADE_CODES = { Welder: 'WLD', 'Steel/prefab erector': 'ERC', Electrician: 'ELC', Plumber: 'PLB', 'Helper/general labourer': 'HLP', Foreman: 'FOR',
+  'Crane operator': 'CRN', Painter: 'PNT', Carpenter: 'CRP', Rigger: 'RIG', Mason: 'MSN', 'Cladding installer': 'CLD' };
+/** The trade code of a position ('' for an office position or a retired trade). */
+export const tradeCode = r => TRADE_CODES[normRole(r)] || '';
 export let ROLE_GROUPS = BASE_GROUPS;
 export let ROLES = ROLE_GROUPS.flatMap(([, list]) => list);
 /** v0.57.0: the site trades of the Manpower Directory (Tiers 4 and 5), the positions added there included. */
@@ -40,8 +46,12 @@ const OLD_ROLES = {
   'container house technician': 'Technician', 'general foreman': 'Foreman', 'steel structure foreman': 'Foreman',
   'site manager': 'Project Engineer',   // v0.57.0 (owner): the same position, not a new one
   'project manager': 'Project Engineer', 'pm': 'Project Engineer', 'pe': 'Project Engineer',   // v1.13.1 (owner, 8 Nov): PE and PM are the same title
-  'daily labor': 'Daily labourer', 'site architect': 'Architect',   // v0.29.0: an office position
+  'daily labor': 'Helper/general labourer', 'site architect': 'Architect',   // v0.29.0: an office position
   'semi-skilled labourer': 'Semi-skilled labor',
+  // ops Week 1 (approved by the owner, 30 Nov): the labourers become Helper; Technician, Bar bender, Tiler, Plasterer, Semi-skilled labor
+  // and Skilled Labourer are retired (kept on the records, shown as old)
+  'labourer': 'Helper/general labourer', 'daily labourer': 'Helper/general labourer', 'laborer': 'Helper/general labourer', 'helper': 'Helper/general labourer',
+  'erector': 'Steel/prefab erector', 'steel erector': 'Steel/prefab erector', 'crane': 'Crane operator', 'cladding': 'Cladding installer',
   'site guard': 'Security', 'procurement manager': 'Procurement', 'logistics coordinator': 'Logistics', 'quantity surveyor (qs)': 'QS', 'hr/admin assistant': 'HR', 'coordinator': 'Project Coordinator', 'site technician': 'Technician', 'welder / fitter': 'Welder',   // v0.47.0: the Excel words
 };
 export const normRole = r => {
@@ -61,7 +71,7 @@ export const normDepartment = d => OLD_DEPARTMENTS[String(d || '').trim().toLowe
  * v0.78.0 (owner: Employee data and the Manpower Directory agree, departments too): a person's department is the one
  * written on their record, else the one of their position.
  */
-const DEPT_OF_ROLE = [[/general manager|managing director|\bgm\b|executive|\bceo\b|owner/i, 0], [/site engineer|project engineer|project manager|foreman|supervis|site|labou?r|welder|fitter|rigger|erector|mason|carpenter|electrician|plumber|painter|helper|technician|operator|driver|guard|security/i, 1],
+const DEPT_OF_ROLE = [[/general manager|managing director|\bgm\b|executive|\bceo\b|owner/i, 0], [/site engineer|project engineer|project manager|foreman|supervis|site|labou?r|welder|fitter|rigger|erector|mason|carpenter|electrician|plumber|painter|helper|technician|operator|cladding|driver|guard|security/i, 1],
   [/procure|logistic|store|supply|purchas/i, 3], [/financ|account|cashier|\bhr\b|admin|secretar|human/i, 4], [/sales|commercial|trade|marketing/i, 5], [/engineer|architect|\bqs\b|quantity|design|draft|surveyor/i, 2]];
 export function departmentOf(p) {
   const d = normDepartment(p?.department);

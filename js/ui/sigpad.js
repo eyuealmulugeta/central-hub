@@ -9,6 +9,10 @@ const MAX_W = 600, MAX_H = 220;
 /** The signed-in person's saved signature (a PNG data URL), or ''. */
 export const mySignature = () => { const v = prefs.get(KEY); return typeof v === 'string' && v.startsWith('data:image/png') ? v : ''; };
 // v0.44.1: with its time, so Field Report and Central Hub keep the newest on every device (FR 2.19.1)
+/** v1.95.0 (owner, 2 Dec): who signs "Checked by", set once in My settings (prefs/<email>, every device). The name and
+ * title fall back to the person's profile. Approving needs a name and a signature. */
+export const signerOf = (profile = {}) => ({ name: String(prefs.get('sf:signName') || profile.name || '').trim(), title: String(prefs.get('sf:signTitle') || profile.title || '').trim(), sig: mySignature() });
+export const saveSigner = (f, v) => prefs.set(f === 'title' ? 'sf:signTitle' : 'sf:signName', String(v || '').trim());
 export const saveSignature = png => { prefs.set(`${KEY}At`, Date.now()); prefs.set(KEY, png); };
 
 /** The ink, cut to its edges and scaled to fit MAX_W x MAX_H. '' when nothing was drawn. */

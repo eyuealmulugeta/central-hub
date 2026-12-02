@@ -1,5 +1,6 @@
 import { approvalLimits } from '../engine/expenses.js';
 import { store } from '../core/store.js';
+import { signerOf, saveSigner, openPad } from './sigpad.js';   // v1.95.0
 import { isForeign, foreignSummary, convertGlobal, convertProject, convertCompany } from '../engine/currencies.js';
 import { uid } from '../core/util.js';
 import { html, options, field } from './dom.js';
@@ -140,6 +141,20 @@ const THEMES = [['auto', 'Same as this device'], ['light', 'Light'], ['dark', 'D
 const themeNow = () => { try { return localStorage.getItem('sf:theme') || 'auto'; } catch { return 'auto'; } };
 let problemNotice = '';
 const flushNow = () => dispatchEvent(new Event('hub-faults'));
+/** v1.95.0 (owner, 2 Dec): "Checked by" on the reports you approve: name, title and signature, set once (moved off the Review bar). */
+function signerBox() {
+  if (!store.canApprove) return '';
+  const s = signerOf(store.profile);
+  return box('signer', 'Signing reports', html`
+    <p class="muted">Approve uses these on every report you approve, on every device.</p>
+    <div class="grid2">
+      <label>Name <input data-chg="signer" data-f="name" data-fk="sg-name" value="${s.name}" placeholder="Full name"></label>
+      <label>Title <input data-chg="signer" data-f="title" data-fk="sg-title" value="${s.title}" placeholder="e.g. Project Engineer"></label>
+    </div>
+    <div class="sig-check">${s.sig ? html`<img src="${s.sig}" alt="Your signature">` : html`<span class="muted">No signature yet.</span>`}
+      <button type="button" class="btn small" data-act="signerSig">${s.sig ? 'Change signature' : 'Draw or upload signature'}</button></div>`);
+}
+
 /** v0.24.0: My settings, for everyone: theme, notifications, sign out and report a problem. */
 function minePage() {
   const t = themeNow();
@@ -151,6 +166,7 @@ function minePage() {
       ${box('notify', 'Notifications', html`
         <p class="muted">${notif === 'granted' ? 'On for this device.' : notif === 'denied' ? 'Blocked in this browser. Allow notifications for this site in the browser settings, then reload.' : notif === 'none' ? 'This browser cannot show notifications.' : 'Off for this device.'}</p>
         ${notif === 'default' ? html`<button type="button" class="btn" data-act="askNotify">Turn on for this device</button>` : ''}`)}
+      ${signerBox()}
       ${box('problem', 'Report a problem', html`
         <form data-form="reportProblem" class="entry">
           <textarea name="what" rows="3" required placeholder="What went wrong, and on which page?" aria-label="What went wrong" class="wide"></textarea>
@@ -813,6 +829,7 @@ export function render(c) {
 export function onEnter() { purgeOld(); }
 
 export const actions = {
+  async signerSig() { await openPad('Checked by: your signature'); store.notify(); },   // v1.95.0
   ...binActions,
   ...fieldsetup.actions,
   /** Edit in the directory: the person's record in Crew, Employee data, on its Projects tab. */
@@ -1076,6 +1093,7 @@ export const changes = {
   userApprover(el) { store.setUser(el.dataset.id, { approver: el.checked }); },
   userField(el) { store.setUser(el.dataset.id, { [el.dataset.f]: el.value.trim() }); },
   myProfile(el) { store.setProfile({ [el.dataset.f]: el.value.trim() }); },
+  signer(el) { saveSigner(el.dataset.f, el.value); store.notify(); },   // v1.95.0
   /** Tick or untick one page for a person (Office or Site). */
   userPage(el) {
     const u = store.users.find(x => x.email === el.dataset.id);

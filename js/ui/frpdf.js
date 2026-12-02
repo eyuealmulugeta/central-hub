@@ -8,7 +8,7 @@ import { schedule } from '../engine/gantt.js';
 import { calendarOf } from '../engine/calendar.js';
 import { buildPdf, loadPdfLib, photoCaption, weatherFile } from '../fr/pdf.js';
 import { weatherTerm } from '../fr/model/report.js';
-import { fieldPhoto } from '../sync/fieldreport.js';
+import { fieldPhoto, fieldOfficePdf } from '../sync/fieldreport.js';   // fieldOfficePdf: v1.94.0
 import { downloadFile } from '../sync/share.js';
 import { store } from '../core/store.js';
 // v1.55.0 (owner, 12 Nov, FR 2.93.0): a gallery photo says "From Gallery" on the office copy only; older captions carried it.
@@ -54,15 +54,27 @@ export async function frPdf(c, r, client = false, v = 0) {
   }
   tell(client ? 'Making the client copy…' : 'Making the PDF…');
   try {
+    const out = await reportBlob(c, r, rec);
+    if (out.short) { tell(`The client copy needs exactly ${CLIENT_PHOTOS} photos for the client (${out.short} now). Choose them on the report page.`); return; }   // v1.60.0
+    downloadFile(new File([out.blob], pdfFileName(rec, client), { type: 'application/pdf' }));
+    tell(`✓ ${pdfFileName(rec, client)} downloaded.${out.missing > 0 ? ` ${out.missing} photo${out.missing > 1 ? 's' : ''} could not be read from Drive.` : ''}`);
+  } catch (err) { tell(`The PDF could not be made: ${err?.message || err}`); }
+}
+
+/**
+ * The report PDF of a saved record, as a blob: { blob, missing } (or { short: n } when the 12 photos are not chosen).
+ * v1.93.0 (owner, 2 Dec): split from frPdf so the page can show the office version's PDF and Drive can keep it.
+ */
+export async function reportBlob(c, r, rec) {
     const JsPDF = await loadPdfLib();
     const code = rec.full.project?.code || c.project.fieldCode || '';
     const photos = [];
     // v1.59.0 (owner, 12 Nov): the client copy has only the 12 photos for the client (the PE or GM may have changed them)
     // v1.62.0 (owner, 15 Nov): one report for everyone: always the 12 chosen photos; the rest on the Dashboard and in Drive
     const all = rec.full.r.photos || [], ids = clientIds(all, Array.isArray(r.field?.clientPick) ? r.field.clientPick : null);
-    if (ids.length !== CLIENT_PHOTOS && all.length >= CLIENT_PHOTOS) { tell(`The client copy needs exactly ${CLIENT_PHOTOS} photos for the client (${ids.length} now). Choose them on the report page.`); return; }   // v1.60.0
+    if (ids.length !== CLIENT_PHOTOS && all.length >= CLIENT_PHOTOS) return { short: ids.length || -1 };
     for (const ph of all.filter(p => ids.includes(p.id))) {
-      const b64 = await fieldPhoto(code, rec.pdf, ph.id).catch(() => '');
+      const b64 = await picOf(code, rec.pdf, ph.id);
       if (!b64) continue;
       const data = `data:image/jpeg;base64,${b64}`;
       photos.push({ data, ...(await sizeOf(data)), at: ph.at || '', cap: plainCap(photoCaption(ph, rec.full.r.items)), gal: !!ph.gallery || GAL_CAP.test(String(ph.caption || '')) });
@@ -76,10 +88,34 @@ export async function frPdf(c, r, client = false, v = 0) {
     const input = pdfInput(rec, { logo, weather, photos }, false);
     if (!input.progress.length && c.ws) { try { input.progress = pastProgress(c.project, c.ws, rec.full.r.date || r.date, rec.full.r.items); } catch { /* no chart */ } }
     const doc = buildPdf(JsPDF, { ...input, ...(approver ? { approver } : {}) });
-    downloadFile(new File([doc.output('blob')], pdfFileName(rec, client), { type: 'application/pdf' }));
-    const missing = ids.length - photos.length;
-    tell(`✓ ${pdfFileName(rec, client)} downloaded.${missing > 0 ? ` ${missing} photo${missing > 1 ? 's' : ''} could not be read from Drive.` : ''}`);
-  } catch (err) { tell(`The PDF could not be made: ${err?.message || err}`); }
+    return { blob: doc.output('blob'), missing: ids.length - photos.length };
+}
+
+/** v1.94.0 (owner, 2 Dec): after the office version is saved, its PDF goes to Drive (script 7.82.0). Returns the file name. */
+export async function officePdfToDrive(c, r, v) {
+  const rec = await savedReport(c, r);
+  if (!rec?.full?.r) throw new Error('the saved report has no full copy');
+  const out = await reportBlob(c, r, rec);
+  if (!out.blob) throw new Error(`exactly ${CLIENT_PHOTOS} photos must be chosen`);
+  const data = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(',')[1] || ''); f.onerror = () => no(new Error('the PDF could not be read')); f.readAsDataURL(out.blob); });
+  return (await fieldOfficePdf(r.field.pdf, v, data)).name;
+}
+
+/** v1.93.0 (owner, 2 Dec: "i modified the caption ... it didnt update in the final pdf"): once the office saved a version,
+ * the page shows the PDF made from that saved version (the Drive file is the site's). Made once per version and kept. */
+const savedPdfs = new Map();   // `${report id}|v` -> { url, busy }
+export function officePdfOf(c, r) {
+  const v = r.field?.office?.v;
+  if (!v || r.source !== 'field') return null;
+  const k = `${r.id}|${v}|${r.approvedAt || ''}`;
+  if (!savedPdfs.has(k)) {
+    savedPdfs.set(k, { url: '', busy: true });
+    savedReport(c, r).then(rec => (rec?.full?.r ? reportBlob(c, r, rec) : null)).catch(() => null).then(out => {
+      savedPdfs.set(k, { url: out?.blob ? URL.createObjectURL(out.blob) : '', busy: false, failed: !out?.blob });
+      store.notify();
+    });
+  }
+  return { v, ...savedPdfs.get(k) };
 }
 
 /* v1.90.0 (owner, 25 Nov): "when I change the caption and tick Remove, it should instantly change in the PDF preview".

@@ -572,6 +572,13 @@ export async function fieldPhotoPut(proj, report, id, data) {
   return out.fileId;
 }
 
+/** v1.94.0 (owner, 2 Dec; script 7.82.0): the office version's PDF kept in Drive beside the site's as <name>_office_v<N>.pdf. */
+export async function fieldOfficePdf(name, v, data) {
+  const out = await post({ action: 'officePdf', name, v, data });
+  if (!out.ok) throw new Error(out.error || 'Field Report would not keep the PDF.');
+  return out;
+}
+
 export async function fieldPhoto(proj, report, id, full = false, size = '') {
   const out = await post({ action: 'photoGet', proj, report, id, ...(full ? { full: true } : {}), ...(size ? { size } : {}) });   // v0.95.0: full = the camera original; v1.25.0: size 'tile' = the small picture
   if (!out.ok) throw new Error(out.error || 'Field Report would not give the photo.');

@@ -561,6 +561,19 @@ h3.rep-edit { margin-top: 18px; }
 .rv-head h2 { margin: 0 0 6px; }
 .rv-head .decide { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
 .rv-head .decide textarea { min-height: 0; }
+/* v1.95.0 (owner, 2 Dec): the frozen bar on one line (two at most on a narrow screen), the message field only when chosen */
+.rv-head { padding: 8px 16px; }
+.rv-bar .rv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rv-bar .rv-row h2 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 140px; }
+.rv-bar .rv-row > .grow { display: none; }
+.rv-bar .rv-row > .small, .rv-bar .rv-row > .chip { white-space: nowrap; }
+.rv-bar .rv-row select { width: auto; }
+.rv-bar .rv-msg { margin-top: 6px; flex-wrap: nowrap; }
+.rv-bar .rv-msg textarea { flex: 1; min-width: 0; resize: vertical; max-height: 60px; }
+.rv-bar .rv-pins { flex: none; }
+.rv-bar .rv-pins[open] { position: absolute; right: 16px; top: 100%; z-index: 8; width: min(560px, 90%); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.rv-bar .rv-note { margin: 4px 0 0; }
+
 .rv-pdf-slot { background: var(--surface-2); }
 #rv-pdf-dock { position: fixed; z-index: 7; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-2); }
 #rv-pdf-dock[hidden] { display: none; }
@@ -2241,3 +2254,13 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 2px; 
 .view-register > * { margin-bottom: 12px; }
 .view-register .card { overflow: visible; }
 .view-register > .toolbar { flex-wrap: wrap; gap: 8px; }
+/* v1.96.0 (owner, 2 Dec): every section edited in place on the Review page */
+.rep-edit-head label { display: flex; flex-direction: column; gap: 2px; font-weight: 400; }
+.rep-edit-head label span { font-size: 11px; color: var(--muted); }
+.rep-edit-head input, .rep-edit-head select { padding: 4px 6px; font-size: 13px; }
+.fx-lines { display: flex; flex-direction: column; gap: 4px; }
+.fx-lines input { width: 100%; }
+.rep-sec h5 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
+.rep-doc [data-fx]:not([type=checkbox]) { background: var(--surface); }
+.edit-log { margin: 8px 0; }
+.edit-log summary { cursor: pointer; }

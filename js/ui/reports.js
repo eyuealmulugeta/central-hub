@@ -15,7 +15,7 @@ import { html, options, chip } from './dom.js';
 import { connected } from './fieldsetup.js';
 import { openPanel } from './panel.js';   // v1.89.0
 import { toTrash, restore as restoreTrash } from '../engine/trash.js';
-import { mySignature, openPad } from './sigpad.js';
+import { openPad, signerOf } from './sigpad.js';   // signerOf: v1.95.0
 import { inPeriod, periodChoices, monthName } from '../engine/periods.js';
 import { checksOf, approveSummary, pinsMessage, SECTIONS, sectionLabel } from '../engine/review.js';
 import { dailyDoc } from './dailyreport.js';
@@ -35,7 +35,9 @@ import { missTools, missActions, missPick, missBulk } from './misstools.js';   /
 import { hubNotes, actions as spotActions, changes as spotChanges, submits as spotSubmits } from './spotnotes.js';
 import { fromField } from '../engine/spotlight.js';
 import { engagementOf, ENGAGE_WORDS } from '../engine/evaluation.js';
-import { frPdf, frPreview } from './frpdf.js';
+import { frPdf, frPreview, officePdfOf, officePdfToDrive } from './frpdf.js';   // officePdfOf: v1.93.0; officePdfToDrive: v1.94.0
+import { edInfo, edActivities, edPlan, edRequests, edDelays, edSafety, edNotes, edEquipment, edAttendance } from './fieldeditui.js';   // v1.96.0
+import { readEdits, editProblems, editChanges, changeLine, fieldWithEdits } from '../engine/fieldedit.js';   // v1.96.0
 import { photoChanges, photoActions, changeList, saveOfficeVersion, photosAfter, draftOf, dropDraft, olderVersions, FR_WEATHER, officeFull } from './officever.js';   // v0.55.0
 
 /** v0.49.0: the report's engagement (5 points), for the office only: never on the client's copy. */
@@ -213,13 +215,14 @@ function findCard(c, reports) {
 
 /** v0.37.0: "1 Nov, 09:12", the time of every step of a report. */
 const stamp = at => (at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-const STEP_WORD = { submit: 'Sent', approve: 'Approved', changes: 'Sent back', reopen: 'Reopened', comment: 'Comment', reply: 'Reply', return: 'Returned' };
+const STEP_WORD = { office: 'Corrected', edit: 'Changed', submit: 'Sent', approve: 'Approved', changes: 'Sent back', reopen: 'Reopened', comment: 'Comment', reply: 'Reply', return: 'Returned' };
 /** What happened to a field report, newest first: the script's history, Central Hub's own approval, the replies. */
 export function stepsOf(r) {
   const f = r.field || {}, list = [...(f.history || [])];
   if (!list.length) list.push(...(f.comments || []).map(x => ({ ...x, kind: x.kind || 'comment' })));
   if (f.receivedAt || f.pressedAt) list.push({ at: f.receivedAt || f.pressedAt, by: r.by || '', kind: 'submit' });
   if (r.approval?.at) list.push({ at: r.approval.at, by: `${r.approval.by} (Central Hub)`, kind: 'approve' });
+  for (const x of r.editLog || []) list.push({ at: x.at, by: `${x.by} (Central Hub)`, kind: 'edit', text: `${x.section}, ${x.field}${x.old || x.new ? `: ${x.old} to ${x.new}` : ''}` });   // v1.96.0
   return list.filter(x => x.at).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 const FIELD_STATUS = { submitted: ['Submitted by site', 'info'], approved: ['Approved', 'ok'], changes: ['Changes requested', 'warn'] };
@@ -244,8 +247,9 @@ const lines = text => String(text || '').split('\n').map(s => s.trim()).filter(B
  * One report laid out as a document (v0.20.0): a header with the facts of the day, then one section per kind of entry,
  * as tables where the entries have columns. Used to read a report and, above the decision, to review one.
  */
-function sheet(r, c, { reviewing: inReview = false } = {}) {
+function sheet(r, c, { reviewing: inReview = false, edit = null } = {}) {
   const f = r.field || {};
+  const ed = inReview && edit && r.source === 'field' ? edit : null;   // v1.96.0: every section in place for the GM, Admin and PE
   if (f.nowork) {
     return html`<div class="rep-doc"><div class="rep-sec"><h4>No work reported</h4><p>${f.reason}${f.note ? ` (${f.note})` : ''}</p></div></div>`;
   }
@@ -268,7 +272,7 @@ function sheet(r, c, { reviewing: inReview = false } = {}) {
   const kv = (k, v) => (v || v === 0 ? html`<div><span>${k}</span><b>${v}</b></div>` : '');
 
   return html`<div class="rep-doc">
-    <div class="rep-head">
+    ${ed ? edInfo(r, ed.weathers) : html`<div class="rep-head">
       ${kv('Report No.', f.no)}
       ${kv('Date', fmtDate(r.date))}
       ${kv('Prepared by', [r.by, f.position].filter(Boolean).join(', '))}
@@ -277,7 +281,7 @@ function sheet(r, c, { reviewing: inReview = false } = {}) {
       ${kv('Location', f.location)}
       ${kv('On site', `${sum(crew, m => m.count)} people, ${num(sum(crew, m => m.count * hrsEach(m)), 1)} man-hours`)}
       ${kv('Delays', delayH ? `${num(delayH)} h` : 'None')}
-    </div>
+    </div>`}
 
     ${f.work?.length ? sec('Work done today', table(['Task', 'Today', 'Location', 'Note'],
       f.work.map(w => [task(w.taskId)?.name || 'Unknown task', w.pct != null ? `${w.pct} %` : `${num(w.qty)} ${unit(w.taskId)}`, w.location || '', w.note || '']), [1]), '', 'work') : ''}
@@ -285,30 +289,30 @@ function sheet(r, c, { reviewing: inReview = false } = {}) {
     ${inReview ? '' : sec('Progress against the schedule', r.entries?.length ? table(['Task', 'Done', 'Delay', 'Note'],
       r.entries.map(e => [task(e.taskId)?.name || 'Removed task', e.qty > 0 ? `+${num(e.qty)} ${unit(e.taskId)}` : e.progress != null ? `${e.progress} %` : '', e.delayDays ? `+${e.delayDays} d` : '', e.note || '']), [1, 2])
       : none(r.review === 'pending' ? 'Not approved yet' : 'Nothing entered'))}
-    ${sec("Today's activities", f.progress?.length || (f.extra || []).length
+    ${ed ? sec('Progress summary', html`${ed.progress}<h5>Today's activities</h5>${edActivities(r)}`, '', 'activities') : sec("Today's activities", f.progress?.length || (f.extra || []).length
       ? html`${f.progress?.length ? ul(f.progress) : ''}${(f.extra || []).map(x => html`<p class="muted">${x.activity}</p>${ul(x.items || [])}`)}`
       : none(), '', 'activities')}
 
     <div class="rep-two">
-      ${sec('Manpower', crew.length ? html`<table class="table compact rep-table">
+      ${sec('Manpower', ed ? ed.manpower : crew.length ? html`<table class="table compact rep-table">
         <thead><tr><th>Trade</th><th class="r">Qty</th><th class="r">Hours</th><th class="r">Man-hrs</th></tr></thead>
         <tbody>${crew.map(m => html`<tr><td>${m.trade}</td><td class="r">${m.count}</td><td class="r">${num(hrsEach(m), 1)}</td><td class="r">${num(m.count * hrsEach(m), 1)}</td></tr>`)}
           <tr class="group"><td>Total</td><td class="r">${sum(crew, m => m.count)}</td><td></td><td class="r">${num(sum(crew, m => m.count * hrsEach(m)), 1)}</td></tr></tbody>
       </table>` : none(), '', 'manpower')}
-      ${sec('Equipment', f.equipment?.length ? table(['Equipment', 'Qty', 'Hours', 'Status'], f.equipment.map(e => [e.name, e.qty, e.hrs, e.status || '']), [1, 2]) : none(), '', 'equipment')}
+      ${sec('Equipment', ed ? edEquipment(r) : f.equipment?.length ? table(['Equipment', 'Qty', 'Hours', 'Status'], f.equipment.map(e => [e.name, e.qty, e.hrs, e.status || '']), [1, 2]) : none(), '', 'equipment')}
     </div>
 
-    ${att.length ? sec(`Attendance, ${present} of ${att.length} present`, table(['Name', 'State', 'Overtime'],
+    ${att.length ? sec(`Attendance, ${present} of ${att.length} present`, ed ? edAttendance(r) : table(['Name', 'State', 'Overtime'],
       att.map(a => [a.name, a.state || 'present', a.ot > 0 ? `${num(a.ot)} h` : '']), [2]), '', 'attendance') : ''}
-    ${f.delayItems?.length ? sec('Delays, for the claim record', table(['Cause', 'Responsible', 'Hours', 'Task', 'People idle'],
+    ${f.delayItems?.length ? sec('Delays, for the claim record', ed ? edDelays(r) : table(['Cause', 'Responsible', 'Hours', 'Task', 'People idle'],
       f.delayItems.map(d => [`${d.cause || 'Delay'}${d.note ? `. ${d.note}` : ''}`, d.party || '', num(d.hours), d.taskId ? task(d.taskId)?.name || 'a task' : '', d.idlePeople || '']), [2, 4]), '', 'delays')
       : f.delays?.length ? sec(`Work delay, ${num(sum(f.delays, d => +d.h || 0))} h`, ul(f.delays.map(d => `${d.k}${d.h != null ? `: ${d.h} h` : ''}`)), '', 'delays') : ''}
-    ${requests.length ? sec('Requests', table(['Priority', 'Request'], requests.map(x => [x.priority || 'Normal', x.text || ''])), '', 'requests') : ''}
+    ${requests.length ? sec('Requests', ed && (f.requests || []).length ? edRequests(r) : table(['Priority', 'Request'], requests.map(x => [x.priority || 'Normal', x.text || ''])), '', 'requests') : ''}
     ${f.received?.length ? sec('Materials received', table(['Material', 'Qty', 'Note'], f.received.map(x => [x.name, `${num(x.qty)} ${x.unit || ''}`, x.note || '']), [1]), '', 'materials') : ''}
     ${f.instructions?.length ? sec('Instructions from the client', ul(f.instructions)) : ''}
-    ${sec('Safety', html`<p>${f.safety ? (f.safety === 'None' ? 'No incidents or near misses' : f.safety) : 'Not stated'}${f.toolbox == null ? '' : f.toolbox ? '. Toolbox talk held.' : '. No toolbox talk.'}</p>${f.safetyNotes?.length ? ul(f.safetyNotes) : ''}`, '', 'safety')}
-    ${f.notes?.length ? sec('Notes', ul(f.notes)) : ''}
-    ${sec('Next day schedule', f.plan?.length ? ul(f.plan) : none(), '', 'plan')}
+    ${sec('Safety', ed ? edSafety(r) : html`<p>${f.safety ? (f.safety === 'None' ? 'No incidents or near misses' : f.safety) : 'Not stated'}${f.toolbox == null ? '' : f.toolbox ? '. Toolbox talk held.' : '. No toolbox talk.'}</p>${f.safetyNotes?.length ? ul(f.safetyNotes) : ''}`, '', 'safety')}
+    ${ed ? sec('Notes', edNotes(r), '', 'notes') : f.notes?.length ? sec('Notes', ul(f.notes)) : ''}
+    ${sec('Next day schedule', ed ? edPlan(r) : f.plan?.length ? ul(f.plan) : none(), '', 'plan')}
     ${f.photos ? (photoGrid(r, c) ? sec(`Photos, ${f.photos}`, html`${photoList(r).length ? html`<p class="muted">${clientIds(photoList(r), Array.isArray(f.clientPick) ? f.clientPick : null).length} of ${CLIENT_PHOTOS} chosen for the report (exactly ${CLIENT_PHOTOS}, 3 by 4 on page 2); every photo stays on the Dashboard and in Drive.${pickOk(r) ? ' Change them until the report is approved.' : ''}</p>` : ''}${photoGrid(r, c, { pick: pickOk(r), edit: inReview && r.source === 'field' && r.field?.pdf ? { draft: draftOf(r.id) } : null })}`, '', 'photos') : html`<p class="muted" id="sec-photos">${f.photos} photo${f.photos === 1 ? '' : 's'} in the PDF.</p>`) : ''}
     ${r.source === 'field' && !inReview ? replyBox(r, c) : ''}
   </div>`;
@@ -356,14 +360,7 @@ const pdfLink = (r, c) => {
 const fieldSig = r => (r.field?.checked?.sig || r.field?.checkSig || '');
 const at = iso => { const d = new Date(iso); return isNaN(d) ? '' : `${fmtDate(iso.slice(0, 10))} at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
 
-/** Who checks the report signs "Checked by": with the signature saved for them, or the one given in Field Report. */
-function checkedBy(r) {
-  if (fieldSig(r)) return html`<div class="sig-check"><span class="muted">Checked by, signed in Field Report${r.field?.checked?.by ? ` by ${r.field.checked.by}` : ''}</span><img src="${fieldSig(r)}" alt="Signature given in Field Report"></div>`;
-  const sig = mySignature();
-  return sig
-    ? html`<div class="sig-check"><span class="muted">Checked by ${store.profile.name || ''}</span><img src="${sig}" alt="Your signature"><button class="btn small ghost" type="button" data-act="sigDraw">Change</button></div>`
-    : html`<div class="sig-check"><span>Checked by: <b>sign before approving</b></span><button class="btn small" type="button" data-act="sigDraw">Sign</button><span class="muted small">Your signature is kept for the next reports, on every device.</span></div>`;
-}
+/* v1.95.0 (owner, 2 Dec): "Checked by" moved to My settings (signerBox in ui/prices.js); the bar shows who signs. */
 
 /** v1.72.0 (owner, 18 Nov; FR 3.7.0): sent with fewer than 12 photos and why. For the office only: never for a site account, never on the PDF. */
 export const fewSent = (r, c) => {
@@ -387,23 +384,44 @@ function approvalLine(r) {
  * The approver's decision on a report under review (v0.20.0). Approve applies the figures above to the schedule,
  * counts the day's attendance, pay and labour cost, and tells the site; Send back and Comment only write to the site.
  */
-function decideBar(r, c, tasks = 0) {
-  const field = r.source === 'field';
-  const n = (r.pins || []).length;
-  const send = (decision, text) => html`<button class="btn" type="button" data-act="reply" data-id="${r.id}" data-d="${decision}" ${sending.has(r.id) ? 'disabled' : ''}>${text}</button>`;
-  return html`<div class="decide reply">
-    ${field ? pinBox(r) : ''}
-    <p class="approve-sum">${approveSummary(r, tasks, billingOf(c.project).hoursPerDay)}</p>
-    ${field ? html`<textarea name="msg" rows="2" placeholder="Message to ${r.by}: what to correct, or a comment (also sent with Approve)" aria-label="Message to the person who prepared the report"></textarea>` : ''}
-    ${store.canApprove ? checkedBy(r) : ''}
-    <div class="actions left">
-      ${store.canApprove ? html`<button class="btn primary" ${sending.has(r.id) ? 'disabled' : ''}>Approve</button>` : html`<span class="chip warn">Only the Admin and approvers can approve</span>`}
-      ${field ? html`${send('changes', n ? `Send back with ${n} comment${n === 1 ? '' : 's'}` : 'Send back for changes')}${send('comment', 'Comment only')}` : ''}
-      <button class="btn ghost" type="button" data-fresh data-act="cancelReview" title="Leave this report waiting">Later</button>
-      <span class="muted">${replyNotice || notice}</span>
+function decideBar(r, c, tasks = 0, title = '') {
+  // v1.95.0 (owner, 2 Dec): one line: title left; Approve and the other actions right. One message field opens only
+  // for the action chosen (its words, required or not, and its button follow it); "Checked by" is set in My settings.
+  const field = r.source === 'field', n = (r.pins || []).length, busy = sending.has(r.id) ? 'disabled' : '';
+  const me = signerOf(store.profile), signed = fieldSig(r) || (me.name && me.sig);
+  const mode = ACT[actMode] && (field || actMode === 'approve') ? actMode : '';
+  const a = ACT[mode];
+  return html`<div class="decide reply rv-bar">
+    <div class="rv-row">
+      ${title}<span class="grow"></span>
+      ${store.canApprove ? (signed ? html`<span class="muted small" title="Checked by, from ${fieldSig(r) ? 'Field Report' : 'My settings'}">✓ ${fieldSig(r) ? r.field?.checked?.by || 'Signed in Field Report' : me.name}</span>`
+        : html`<a class="chip warn" href="#mine" title="Approve needs your name and signature: set them once in My settings">Set signature</a>`) : ''}
+      ${store.canApprove ? html`<button class="btn primary" ${busy} formnovalidate title="${approveSummary(r, tasks, billingOf(c.project).hoursPerDay)}">Approve</button>` : html`<span class="chip warn">Only the Admin and approvers can approve</span>`}
+      <select data-chg="rvAction" data-id="${r.id}" aria-label="Other actions">
+        <option value="">More…</option>
+        ${store.canApprove ? html`<option value="approve" ${mode === 'approve' ? 'selected' : ''}>Approve with a comment</option>` : ''}
+        ${field ? html`<option value="changes" ${mode === 'changes' ? 'selected' : ''}>Send back${n ? ` (${n} section comment${n === 1 ? '' : 's'})` : ''}</option><option value="comment" ${mode === 'comment' ? 'selected' : ''}>Comment</option>` : ''}
+        <option value="later">Later</option>
+      </select>
     </div>
+    <div class="rv-row rv-msg" ${a ? '' : 'hidden'}>
+      <textarea name="msg" rows="1" placeholder="${a ? a.ph(r) : ''}" aria-label="${a ? a.ph(r) : 'Message'}" ${a?.req ? 'required' : ''} ${a ? '' : 'disabled'} data-fk="rv-msg"></textarea>
+      ${mode === 'approve' ? html`<button class="btn primary" ${busy}>Approve</button>`
+        : html`<button class="btn primary" type="button" data-act="reply" data-id="${r.id}" data-d="${mode || 'comment'}" ${busy}>${a ? a.go : 'Send'}</button>`}
+      <button class="btn ghost" type="button" data-act="rvClose">Cancel</button>
+      ${field ? html`<details class="rv-pins"><summary class="link">Section comments${n ? ` (${n})` : ''}</summary>${pinBox(r)}</details>` : ''}
+    </div>
+    ${replyNotice || notice ? html`<p class="muted small rv-note">${replyNotice || notice}${needSigner ? html` <a href="#mine">Open My settings</a>` : ''}</p>` : ''}
   </div>`;
 }
+
+/** v1.95.0: the action chosen in the bar's menu: its field's words, whether a message is required, and its button. */
+let actMode = '', needSigner = false;
+const ACT = {
+  approve: { ph: () => 'Comment (optional), sent with Approve', req: false, go: 'Approve' },
+  changes: { ph: r => `Reason for sending back to ${r.by}`, req: true, go: 'Send back' },
+  comment: { ph: r => `Comment to ${r.by}`, req: true, go: 'Send comment' },
+};
 
 /** Status of a field report in the Field Report app, the conversation so far, and the reply to its preparer. */
 function replyBox(r, c) {
@@ -470,6 +488,29 @@ export function render(c) {
   const doc = docOf && !isSiteUser(c) ? ws.reports.find(r => r.id === docOf) : null;
   if (doc) return docView(doc, c);
 
+  // v1.96.0 (owner, 2 Dec): the progress figures and the crew, in their own sections on the Review page (one place to edit)
+  const progressTable = html`
+        ${tasks.length ? html`
+          <table class="table compact">
+            <thead><tr><th>Task</th><th class="r">Done</th><th class="r">Delay (days)</th><th>Location, note or delay reason</th></tr></thead>
+            <tbody>${tasks.map(r => html`
+              <tr>
+                <td>${r.name}${r.qtyTotal ? html`<span class="muted note">${num(r.qtyTotal - r.qtyDone)} of ${num(r.qtyTotal)} ${r.unit || ''} remaining</span>` : ''}</td>
+                <td class="r nowrap">${r.qtyTotal
+                  ? html`<input class="narrow" type="number" name="q_${r.id}" min="0" step="any" placeholder="0" value="${entry(r.id)?.qty || suggested[r.id]?.qty || ''}" title="Quantity installed that day" aria-label="Quantity installed, ${r.name}"> <span class="muted unit">${r.unit || ''}</span>`
+                  : html`<input class="narrow" type="number" name="p_${r.id}" min="0" max="100" value="${entry(r.id)?.progress ?? reported[r.id]?.pct ?? r.progress}" title="Percent complete so far" aria-label="Percent done, ${r.name}"> <span class="muted unit">%</span>`}</td>
+                <td class="r"><input class="narrow" type="number" name="d_${r.id}" min="0" step="any" value="${entry(r.id)?.delayDays || reported[r.id]?.delayDays || 0}" aria-label="Delay days, ${r.name}"></td>
+                <td><input name="n_${r.id}" value="${entry(r.id)?.note || suggested[r.id]?.note || ''}" aria-label="Note, ${r.name}"></td>
+              </tr>`)}</tbody>
+          </table>` : html`<p class="empty">No open tasks to report on. Add tasks on the Schedule screen.</p>`}`;
+  const manpowerTable = html`
+        ${trades.length ? html`<table class="table compact mp-table"><thead><tr><th>Trade</th><th class="num">People</th><th class="num">Overtime, h</th></tr></thead>
+          <tbody>${trades.map((t, i) => html`<tr ${mpShown(t) ? '' : 'hidden'}><td>${t}</td>
+            <td class="num"><input type="number" name="m_${i}" min="0" value="${crew.get(t)?.count || 0}" aria-label="${t}, people on site"></td>
+            <td class="num"><input type="number" name="o_${i}" min="0" step="any" placeholder="0" value="${crew.get(t)?.ot || ''}" aria-label="${t}, overtime hours"></td></tr>`)}</tbody>
+          <tfoot><tr><th>Total</th><th class="num">${trades.reduce((n, t) => n + (Number(crew.get(t)?.count) || 0), 0)}</th><th class="num">${trades.reduce((n, t) => n + (Number(crew.get(t)?.ot) || 0), 0) || ''}</th></tr></tfoot></table>` : ''}
+        ${trades.some(t => !mpShown(t)) ? html`<select data-chg="addTrade" aria-label="Add manpower"><option value="">+ Add manpower…</option>${trades.filter(t => !mpShown(t)).map(t => html`<option>${t}</option>`)}</select>` : ''}
+        ${trades.length ? '' : html`<p class="muted">Add trades and their day rates under Settings, Labour day rates.</p>`}`;
   // v1.92.0 (owner, 2 Dec): the title, the approval buttons and the approval sections stay frozen on top; the details scroll
   const title = html`<h2>${back ? `Field report, ${fmtDate(back.date)}` : cur ? `Field report to approve, ${fmtDate(cur.date)}` : 'Daily report'}${cur?.field?.no ? html` <span class="muted">No. ${cur.field.no}</span>` : ''}</h2>`;
   const formCard = html`
@@ -483,10 +524,10 @@ export function render(c) {
           <button class="btn primary" type="button" data-act="goBack" data-fresh>Go back</button>
         </div>` : ''}
       <form data-form="report" class="form" ${back ? 'hidden' : ''}>
-        ${cur ? html`<div class="rv-head">${title}${decideBar(cur, c, Object.keys(suggested).length)}</div>` : ''}
+        ${cur ? html`<div class="rv-head">${decideBar(cur, c, Object.keys(suggested).length, title)}</div>` : ''}
         ${cur ? checkStrip(cur, c) : ''}
-        ${cur ? sheet(cur, c, { reviewing: true }) : ''}
-        ${cur ? html`<h3 class="rep-edit">Check the figures before approving</h3><p class="muted">Approving puts these quantities in the schedule and counts the day's attendance, pay and labour cost. Correct any figure here first.</p>` : ''}
+        ${cur ? sheet(cur, c, { reviewing: true, edit: mayEditReport() ? { progress: progressTable, manpower: manpowerTable, weathers: weather } : null }) : ''}
+        ${cur ? html`<input type="hidden" name="date" value="${cur.date}">` : html`
         <div class="grid4">
           <label>Date <input type="date" name="date" value="${cur?.date || c.today}" max="${c.today}" required ${cur ? 'readonly' : ''}></label>
           <label>Prepared by <input name="by" list="team-names" value="${cur?.by || lead?.name || ''}" required>
@@ -510,33 +551,13 @@ export function render(c) {
 
           <h3>Work delay, hours</h3>
           <div class="grid3">${DELAY_KINDS.map((k, i) => html`
-            <label>${k} <input type="number" name="dl_${i}" min="0" step="any" placeholder="0"></label>`)}</div>`}
+            <label>${k} <input type="number" name="dl_${i}" min="0" step="any" placeholder="0"></label>`)}</div>`}`}
 
-        <h3>${cur ? 'Progress on that day' : 'Progress against the schedule'}</h3>
-        ${tasks.length ? html`
-          <table class="table compact">
-            <thead><tr><th>Task</th><th class="r">Done</th><th class="r">Delay (days)</th><th>Location, note or delay reason</th></tr></thead>
-            <tbody>${tasks.map(r => html`
-              <tr>
-                <td>${r.name}${r.qtyTotal ? html`<span class="muted note">${num(r.qtyTotal - r.qtyDone)} of ${num(r.qtyTotal)} ${r.unit || ''} remaining</span>` : ''}</td>
-                <td class="r nowrap">${r.qtyTotal
-                  ? html`<input class="narrow" type="number" name="q_${r.id}" min="0" step="any" placeholder="0" value="${entry(r.id)?.qty || suggested[r.id]?.qty || ''}" title="Quantity installed that day" aria-label="Quantity installed, ${r.name}"> <span class="muted unit">${r.unit || ''}</span>`
-                  : html`<input class="narrow" type="number" name="p_${r.id}" min="0" max="100" value="${entry(r.id)?.progress ?? reported[r.id]?.pct ?? r.progress}" title="Percent complete so far" aria-label="Percent done, ${r.name}"> <span class="muted unit">%</span>`}</td>
-                <td class="r"><input class="narrow" type="number" name="d_${r.id}" min="0" step="any" value="${entry(r.id)?.delayDays || reported[r.id]?.delayDays || 0}" aria-label="Delay days, ${r.name}"></td>
-                <td><input name="n_${r.id}" value="${entry(r.id)?.note || suggested[r.id]?.note || ''}" aria-label="Note, ${r.name}"></td>
-              </tr>`)}</tbody>
-          </table>` : html`<p class="empty">No open tasks to report on. Add tasks on the Schedule screen.</p>`}
+        ${cur ? '' : html`<h3>Progress against the schedule</h3>${progressTable}`}
         ${cur ? '' : html`<label>Progress summary, one item per line
           <textarea name="summary" rows="3" placeholder="e.g. Installed 25 pcs roof sheeting between Axis 04 and 08"></textarea></label>`}
 
-        <h3>Manpower on site</h3>
-        ${trades.length ? html`<table class="table compact mp-table"><thead><tr><th>Trade</th><th class="num">People</th><th class="num">Overtime, h</th></tr></thead>
-          <tbody>${trades.map((t, i) => html`<tr ${mpShown(t) ? '' : 'hidden'}><td>${t}</td>
-            <td class="num"><input type="number" name="m_${i}" min="0" value="${crew.get(t)?.count || 0}" aria-label="${t}, people on site"></td>
-            <td class="num"><input type="number" name="o_${i}" min="0" step="any" placeholder="0" value="${crew.get(t)?.ot || ''}" aria-label="${t}, overtime hours"></td></tr>`)}</tbody>
-          <tfoot><tr><th>Total</th><th class="num">${trades.reduce((n, t) => n + (Number(crew.get(t)?.count) || 0), 0)}</th><th class="num">${trades.reduce((n, t) => n + (Number(crew.get(t)?.ot) || 0), 0) || ''}</th></tr></tfoot></table>` : ''}
-        ${trades.some(t => !mpShown(t)) ? html`<select data-chg="addTrade" aria-label="Add manpower"><option value="">+ Add manpower…</option>${trades.filter(t => !mpShown(t)).map(t => html`<option>${t}</option>`)}</select>` : ''}
-        ${trades.length ? '' : html`<p class="muted">Add trades and their day rates under Settings, Labour day rates.</p>`}
+        ${cur ? '' : html`<h3>Manpower on site</h3>${manpowerTable}`}
 
         ${cur ? '' : html`
           <h3>Equipment</h3>
@@ -615,7 +636,8 @@ export function render(c) {
             ${isSiteUser(c) ? '' : html`<button class="btn small" data-act="openDoc" data-fresh data-id="${r.id}" title="The formal report to print or send">Daily site report</button>`}
             <button class="btn ghost small" data-act="toggle" data-id="${r.id}">${expanded.has(r.id) ? 'Hide' : 'Show all'}</button>
           </div>
-          ${expanded.has(r.id) ? sheet(r, c) : ''}
+          ${r.editLog?.length ? html`<span class="muted small">Changed by the office: ${r.editLog.length} change${r.editLog.length === 1 ? '' : 's'}, last by ${r.editLog[r.editLog.length - 1].by}</span>` : ''}
+          ${expanded.has(r.id) ? html`${editLogList(r)}${sheet(r, c)}` : ''}
         </li>`) : html`<p class="empty">${reports.length ? 'No reports in this period.' : 'No reports yet.'}</p>`}
       ${binBody()}
     </section>`;
@@ -668,6 +690,33 @@ function docView(r, c) {
     <section class="card sheet dsr-sheet">${dailyDoc(r, c, { office: office && withAtt })}</section>`;   // v0.32.0: no client brief
 }
 
+/** v1.96.0 (owner, 2 Dec): the report's change log: section, field, old and new value, who and when, newest first. */
+function editLogList(r) {
+  const list = [...(r.editLog || [])].reverse();
+  if (!list.length) return '';
+  return html`<details class="edit-log no-print"><summary><b>Changes by the office (${list.length})</b></summary>
+    <table class="table compact rep-table"><thead><tr><th>Section</th><th>Field</th><th>Old</th><th>New</th><th>By</th><th>When</th></tr></thead>
+    <tbody>${list.map(x => html`<tr><td>${x.section}</td><td>${x.field}</td><td>${x.old}</td><td>${x.new}</td><td>${x.by}</td><td class="nowrap">${at(x.at)}</td></tr>`)}</tbody></table></details>`;
+}
+
+/** v1.96.0 (owner, 2 Dec): a report with edits not approved yet: a warning before leaving it (another page, Later, closing). */
+let dirtyId = null;
+const askLeave = () => !dirtyId || confirm('Your changes to this report are not saved. They are saved when you approve it. Leave without saving?');
+const leftReport = () => { dirtyId = null; };
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', e => { if (e.target.closest?.('form[data-form="report"] [data-fx], form[data-form="report"] .rep-doc input, form[data-form="report"] .rep-doc select')) dirtyId = reviewing || dirtyId; }, true);
+  document.addEventListener('change', e => { if (e.target.closest?.('form[data-form="report"] .rep-doc')) dirtyId = reviewing || dirtyId; }, true);
+  document.addEventListener('click', e => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a || !dirtyId || /^#(reports|review)$/.test(a.getAttribute('href'))) return;
+    if (askLeave()) leftReport(); else { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener('beforeunload', e => { if (dirtyId) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+/** v1.96.0 (owner, 2 Dec): the GM, Admin and PE (approvers) edit every section of a report waiting for approval; others read it. */
+const mayEditReport = () => store.canApprove && !store.readOnly;
+
 /** v1.59.0 (owner, 12 Nov): the PE or GM (an approver) changes the 12 client photos until the report is approved. */
 const pickOk = r => store.canApprove && r.source === 'field' && r.review !== 'done';
 
@@ -716,7 +765,10 @@ function pdfCard(r, c) {
     ${(() => { const pv = r.source === 'field' && r.review === 'pending' ? previewOf(r, c) : null;
       // v1.92.0: a place on the page only; the PDF frame itself stays on the screen across redraws (ui/pdfdock.js)
       const drive = `https://drive.google.com/file/d/${x.pdfId}/preview`;
-      return pv ? html`<p class="chip info">Preview with your photo changes${pv.busy || pv.want !== pv.key ? ' · updating…' : ''}. Not saved yet: Drive's PDF changes when you save the office version.</p>
+      const ov = pv ? null : officePdfOf(c, r);
+      if (ov) return html`<p class="chip info">Office version ${ov.v}${ov.busy ? ' · making the PDF…' : ov.failed ? ': the PDF could not be made here, Drive shows the site’s PDF' : ', with the office’s changes'}.</p>
+        <div class="rv-pdf rv-pdf-slot" data-pdf="${ov.url ? `${ov.url}#view=FitV` : drive}" data-title="Office version ${ov.v} of ${fmtDate(r.date)}"></div>`;
+      return pv ? html`<p class="chip info">Preview with your photo changes${pv.busy || pv.want !== pv.key ? ' · updating…' : ''}. Not saved yet: Approve saves them as a new office version.</p>
         <div class="rv-pdf rv-pdf-slot" data-pdf="${pv.url ? `${pv.url}#page=2&view=FitV` : drive}" data-title="Preview of ${fmtDate(r.date)} with your changes"></div>`
       : html`<div class="rv-pdf rv-pdf-slot" data-pdf="${drive}" data-title="Field Report PDF of ${fmtDate(r.date)}"></div>
     <p class="muted">Shown through Google Drive: you need to be signed in to Google with access to the file.</p>`; })()}
@@ -755,6 +807,7 @@ function readCard(r, c) {
       <button class="btn ghost small" data-act="remove" data-id="${r.id}" title="Moves it to the recycle bin">Delete</button>
       <button class="btn small" data-act="closeView" data-fresh>Close</button></div>
     ${offlineSent(r.field) ? html`<p class="notice warn no-print">${offlineSent(r.field)}</p>` : ''}${fewSent(r, c)}${approvalLine(r)}
+    ${editLogList(r)}
     ${(r.pastApprovals || []).map(a => html`<p class="muted no-print">Earlier approval of version ${a.v}: ${a.by}${a.at ? `, ${at(a.at)}` : ''}</p>`)}
     ${replyNotice ? html`<p class="callout ok"><b>✓</b> <span>${replyNotice}</span></p>` : notice ? html`<p class="callout ok"><b>✓</b> <span>${notice}</span></p>` : ''}
     ${sheet(r, c)}
@@ -783,7 +836,7 @@ export const submits = {
     const cur = underReview(c.ws);
     if (cur && !iMay('fr_approve')) { notice = 'Approving is not yours to do. Ask the Admin under Access rules.'; return false; }
     const date = cur?.date || fd.get('date') || c.today;
-    const by = fd.get('by').trim();
+    const by = String(fd.get('by') ?? cur?.by ?? '').trim();
     const entries = [];
     for (const r of reportable(c)) {
       const delayDays = Math.max(0, +fd.get('d_' + r.id) || 0);
@@ -806,23 +859,40 @@ export const submits = {
 
     if (cur) {
       if (!store.canApprove) { notice = 'Only the Admin and approvers can approve.'; return false; }
-      const sig = fieldSig(cur) || mySignature();
-      if (!sig) { notice = 'Sign "Checked by" first: press Sign.'; return false; }
+      // v1.95.0 (owner, 2 Dec): the name, title and signature saved in My settings (or the signature given in Field Report)
+      const me = signerOf(store.profile), sig = fieldSig(cur) || me.sig;
+      needSigner = !fieldSig(cur) && !(me.name && me.sig);
+      if (needSigner) { notice = 'Set your name and signature in My settings first: Approve signs "Checked by" with them.'; return false; }
+      // v1.96.0 (owner, 2 Dec): the sections edited in place, checked before anything is saved
+      const fx = cur.source === 'field' && mayEditReport() ? readEdits(fd, cur) : null;
+      const bad = fx ? editProblems(fx, manpower) : [];
+      if (bad.length) { notice = `Check before approving: ${bad.slice(0, 3).join(' ')}${bad.length > 3 ? ` (and ${bad.length - 3} more)` : ''}`; return false; }
+      actMode = '';
       // the site's own entries stay as written; the approver adds the progress and may correct the crew
       const hrs = new Map((cur.manpower || []).map(m => [m.trade, m.hrs]));
-      const who = store.profile.name || store.user?.name || store.user?.email || 'Admin';
+      const who = me.name || store.profile.name || store.user?.name || store.user?.email || 'Admin';
       // v0.55.0 (20b part 2): what the office corrected becomes an office version (ui/officever.js)
       const draft = draftOf(cur.id);
-      const officeChanges = cur.source === 'field' && cur.field?.pdf ? changeList(cur, { weather: fd.get('weather'), manpower, entries, reported: reportedByTask(cur.field, billingOf(c.project).hoursPerDay),
+      // v1.96.0: each change with its section, field, old and new value (weather and crew from the sections; progress and photos as before)
+      const stamp0 = new Date().toISOString();
+      const fxLog = fx ? editChanges(cur, fx, { oldCrew: cur.manpower || [], newCrew: manpower }) : [];
+      const rest = cur.source === 'field' && cur.field?.pdf ? changeList(cur, { weather: fx ? cur.weather : fd.get('weather'), manpower: fx ? cur.manpower || [] : manpower, entries, reported: reportedByTask(cur.field, billingOf(c.project).hoursPerDay),
         taskName: id => c.ws.tasks.find(t => t.id === id)?.name || 'a task', draft }) : [];
+      const officeChanges = cur.source === 'field' && cur.field?.pdf ? [...fxLog.map(changeLine), ...rest] : [];
+      const editLog = [...fxLog, ...rest.map(t => ({ section: /^Photo/.test(t) ? 'Photos' : /^Progress/.test(t) ? 'Progress summary' : 'Report', field: t, old: '', new: '' }))]
+        .map(x => ({ ...x, by: who, email: store.user?.email || '', at: stamp0 }));
+      const edited = fx && fxLog.length ? fieldWithEdits(cur, fx) : null;
+      leftReport();   // saved with the approval
+      const crewChanged = fxLog.some(x => x.section === 'Manpower');
       store.update(ws => Object.assign(underReview(ws), {
-        officeOpen: false, ...(officeChanges.length ? { field: { ...cur.field, photoFiles: photosAfter(cur.field.photoFiles, draft) } } : {}),
+        officeOpen: false, ...(officeChanges.length ? { field: { ...(edited ? edited.field : cur.field), photoFiles: photosAfter(cur.field.photoFiles, draft) } } : {}),
+        ...(editLog.length ? { editLog: [...(cur.editLog || []), ...editLog] } : {}),   // v1.96.0
         by, weather: fd.get('weather'), entries, review: 'done', approvedBy: who, approvedAt: new Date().toISOString(),
         // v0.26.0: who approved and signed "Checked by", and when (kept in the history here, not on the PDF)
         // v1.77.0 (owner, 19 Nov): a signature given in Field Report goes with the name and role of who gave it, never under
         // another person's name (it showed the Central Hub approver's name with the site approver's signature)
         approval: fieldSig(cur) ? { by: cur.field.checked?.by || who, email: '', title: cur.field.checked?.pos || '', at: cur.field.checked?.at || new Date().toISOString(), sig, from: 'field' }
-          : { by: who, email: store.user?.email || '', title: store.profile.title || store.profile.position || '', at: new Date().toISOString(), sig, from: 'hub' },
+          : { by: who, email: store.user?.email || '', title: me.title || store.profile.title || store.profile.position || '', at: new Date().toISOString(), sig, from: 'hub' },
         // v0.23.2: the site still has to be told; the server import tells it again until it has been (see importer.js)
         ...(cur.source === 'field' && cur.field?.pdf ? { tellSite: true } : {}),
         manpower: manpower.map(m => (hrs.get(m.trade) != null && m.ot === cur.manpower.find(x => x.trade === m.trade)?.ot ? { ...m, hrs: hrs.get(m.trade) } : m)),
@@ -836,13 +906,16 @@ export const submits = {
       const id = cur.id, projectId = c.project.id, msg = pinsMessage(cur.pins, (fd.get('msg') || '').trim());
       sending.add(id);
       let officeLine = '';
-      const office = !officeChanges.length ? Promise.resolve('') : saveOfficeVersion({ pid: projectId, code: c.project.fieldCode || '', cur, changes: officeChanges, draft, weather: fd.get('weather'), who: { name: who, email: store.user?.email || '' } })
+      const office = !officeChanges.length ? Promise.resolve('') : saveOfficeVersion({ pid: projectId, code: c.project.fieldCode || '', cur, changes: officeChanges, draft, weather: fd.get('weather'), who: { name: who, email: store.user?.email || '' }, edits: edited ? fx : null, crew: crewChanged ? manpower : null, log: editLog })
         .then(out => {
           dropDraft(id);
           if (store.project?.id === projectId) store.update(ws => { const rec = ws.reports.find(x => x.id === id); if (!rec) return;
             rec.field = { ...rec.field, office: out.office };
             rec.versions = [...(rec.versions || []).filter(v => v.v !== out.before?.v && v.v !== out.v), ...(out.before ? [out.before] : []), ...(out.v ? [{ v: out.v, by: out.office.by, at: out.office.at, office: true }] : [])]; });
-          return `Office version${out.v ? ` ${out.v}` : ''} saved (${officeChanges.length} change${officeChanges.length === 1 ? '' : 's'}).`;
+          const line = `Office version${out.v ? ` ${out.v}` : ''} saved (${officeChanges.length} change${officeChanges.length === 1 ? '' : 's'}).`;
+          // v1.94.0 (owner, 2 Dec): its PDF also goes to Drive beside the site's (script 7.82.0); the approval stands if it does not
+          const rec = store.project?.id === projectId && store.ws.reports.find(x => x.id === id);
+          return !out.v || !rec ? line : officePdfToDrive(c, rec, out.v).then(n => `${line} Its PDF is in Drive (${n}).`, err => `${line} Its PDF did not reach Drive (${err.message}); the PDF button makes it.`);
         })
         .catch(err => `The office version was not saved (${err.message}); the approval stands.`);
       office.then(line => { officeLine = line; return reviewFieldReport({ name: cur.field.pdf, decision: 'approve', text: msg }); })
@@ -899,6 +972,8 @@ export const submits = {
 };
 
 export const changes = {
+  // v1.95.0: the bar's menu: Later leaves the report waiting; the others open the one message field
+  rvAction(el) { const v = el.value; if (v === 'later') { if (!askLeave()) { el.value = ''; return; } leftReport(); reviewing = null; notice = ''; actMode = ''; return; } actMode = v; },
   ...spotChanges,
   ...photoChanges,   // v0.55.0
   withAtt(el) { withAtt = el.checked; },
@@ -1011,7 +1086,7 @@ export const actions = {
     const f = document.querySelector('form[data-form="report"]');
     if (f && f.requestSubmit) f.requestSubmit(); else notice = 'Press Approve below to finish.';
   },
-  review(el) { reviewing = el.dataset.id; viewing = null; sentBack = null; notice = ''; replyNotice = ''; setTimeout(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* fine */ } }, 0); },   // v1.4.0: also from the Approve button on Submitted reports
+  review(el) { if (el.dataset.id !== reviewing && !askLeave()) return; if (el.dataset.id !== reviewing) leftReport(); reviewing = el.dataset.id; viewing = null; sentBack = null; notice = ''; replyNotice = ''; setTimeout(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* fine */ } }, 0); },   // v1.4.0: also from the Approve button on Submitted reports
   /** From a list or the history: a report that needs confirming opens for review, any other opens for reading. */
   openReport(el, c) {
     const r = c.ws.reports.find(x => x.id === el.dataset.id);
@@ -1032,7 +1107,8 @@ export const actions = {
     store.update(ws => { ws.trash = ws.trash.filter(x => x.id !== t.id); });
     binNotice = 'Deleted permanently.';
   },
-  cancelReview() { reviewing = null; notice = ''; },
+  cancelReview() { if (!askLeave()) return; leftReport(); reviewing = null; notice = ''; actMode = ''; },
+  rvClose() { actMode = ''; },   // v1.95.0
   /** Pin a comment to a section of the report under review. */
   pin(el) {
     const box = el.closest('.pin-add');
@@ -1085,6 +1161,8 @@ export const actions = {
     const typed = (el.closest('.reply')?.querySelector('textarea')?.value || '').trim();
     const text = reviewing === id ? pinsMessage(report.pins, typed) : typed;
     if ((decision === 'changes' || decision === 'comment') && !text) { replyNotice = 'Write the message first.'; return; }
+    actMode = '';   // v1.95.0: the field closes once sent
+    if (decision === 'changes') leftReport();   // v1.96.0: sent back: the site corrects it; the office's unsaved edits are dropped
     const projectId = c.project.id, before = structuredClone(report.field || {}), pins = report.pins;
     const was = { review: report.review, approval: report.approval ?? null, approvedBy: report.approvedBy || '', approvedAt: report.approvedAt || '', pastApprovals: report.pastApprovals || [] };
     // v0.24.0: shown here at once; the site is told in the background (it used to hold the page for 10-15 seconds)

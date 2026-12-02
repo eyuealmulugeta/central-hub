@@ -10,6 +10,7 @@ import { pictureFor, PASSPORT } from '../core/image.js';
 import { fieldPhotoPut, reviewFieldReport } from '../sync/fieldreport.js';
 import { WEATHER } from '../fr/model/report.js';
 import { store } from '../core/store.js';
+import { fullWithEdits } from '../engine/fieldedit.js';   // v1.96.0
 
 export const GALLERY = 'From gallery';
 /** Field Report's weather words: an office correction of a site report uses the same list, so its PDF picture fits. */
@@ -52,8 +53,9 @@ export const photosAfter = (list = [], draft) => [
 ];
 
 /** The whole report (Field Report 2.23.0's `full`) with the office's weather and photo changes. Crew and progress stay. */
-export function officeFull(full, { weather, draft, at }) {
-  const r = structuredClone(full.r);
+export function officeFull(full, { weather, draft, at, edits = null, crew = null }) {
+  // v1.96.0 (owner, 2 Dec): every section the office corrected goes into the PDF (engine/fieldedit.js)
+  const r = edits ? fullWithEdits(full.r, edits, crew || []) : structuredClone(full.r);
   if (weather && FR_WEATHER.includes(weather)) r.start = { ...(r.start || {}), cond: weather };
   r.photos = [
     ...(r.photos || []).filter(p => !draft.gone.includes(p.id)).map(p => (draft.cap[p.id] != null ? { ...p, caption: draft.cap[p.id] } : p)),
@@ -69,17 +71,17 @@ export const olderVersions = r => (r.versions || []).filter(v => v.v !== r.field
  * Save the office version: gallery photos to Drive, the record replaced kept, the new one written, and the site told
  * (script 7.42.0, decision 'office'). Returns { v, entry } for the report kept here.
  */
-export async function saveOfficeVersion({ pid, code, cur, changes, draft, weather, who }) {
+export async function saveOfficeVersion({ pid, code, cur, changes, draft, weather, who, edits = null, crew = null, log = [] }) {
   const name = cur.field.pdf, at = new Date().toISOString();
   for (const p of draft.added) await fieldPhotoPut(code, name, p.id, p.data);
   const path = `projects/${pid}/fieldReports/${cur.date}`, rec = await store.getDoc(path).catch(() => null);
-  const office = { by: who.name, email: who.email, at, changes };
+  const office = { by: who.name, email: who.email, at, changes, ...(log.length ? { log } : {}) };   // log: v1.96.0, each change with section, field, old, new
   let v = 0, before = null;
   if (rec) {
     before = { v: rec.version || 1, by: rec.office?.by || rec.byName || cur.by || 'Site', at: rec.office?.at || rec.at || '', office: !!rec.office };
     v = before.v + 1;
     await store.setDoc(`projects/${pid}/fieldVersions/${cur.date}_v${before.v}`, { ...rec, id: `${cur.date}_v${before.v}`, keptAt: at });
-    await store.setDoc(path, { ...rec, version: v, office, ...(rec.full?.r ? { full: officeFull(rec.full, { weather, draft, at }) } : {}) });
+    await store.setDoc(path, { ...rec, version: v, office, ...(rec.full?.r ? { full: officeFull(rec.full, { weather, draft, at, edits, crew }) } : {}) });
   }
   await reviewFieldReport({ name, decision: 'office', text: changes.join('; ').slice(0, 400) });
   return { v, before, office: { ...office, v } };

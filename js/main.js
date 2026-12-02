@@ -2,6 +2,7 @@
 // Every view is { render(ctx), actions?, changes?, submits?, onEnter? } and is
 // re-rendered from derived state whenever the store changes.
 
+import { placePdfDock } from './ui/pdfdock.js';   // v1.92.0
 import { firebaseConfig } from './config.js';
 import { store } from './core/store.js';
 import { derive } from './core/derive.js';
@@ -515,6 +516,7 @@ function render() {
     groupShare(root);
     printFoot(root);
     fillPhotos(root);   // v0.23.1: site photos from Drive
+    placePdfDock(root);   // v1.92.0: the report PDF frame stays on the screen across redraws
   } catch (err) {
     // one broken page must not take the rest of the app down
     diagnostics.record(err, `render ${name}`);

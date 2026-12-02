@@ -547,6 +547,33 @@ h3.rep-edit { margin-top: 18px; }
 .timeline li.on { border-left-color: var(--primary); background: var(--surface-2); }
 .timeline .tl { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 8px 10px; text-align: left; text-decoration: none; }
 @media (max-width: 1000px) { .rv { grid-template-columns: 1fr; } .rv-side { position: static; max-height: none; order: 2; } .rv-pdf { height: 60vh; } }
+/* v1.92.0 (owner, 2 Dec): Review: the details scroll under a frozen head (title, approval buttons, signature, comment);
+   the PDF fills the right side to the bottom of the screen, its frame kept on the screen (ui/pdfdock.js) */
+@media (min-width: 1001px) {
+  .view > .rv { overflow: hidden; }
+  .rv { align-items: stretch; }
+  .rv-main { height: 100%; overflow: auto; overscroll-behavior: contain; }
+  .rv-side { position: static; height: 100%; max-height: none; overflow: hidden; }
+  .rv-side > .card:first-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .rv-side .rv-pdf-slot { flex: 1; height: auto; min-height: 0; }
+}
+.rv-head { position: sticky; top: -16px; z-index: 6; margin: -16px -16px 12px; padding: 12px 16px 4px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0, 0, 0, .06); }
+.rv-head h2 { margin: 0 0 6px; }
+.rv-head .decide { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+.rv-head .decide textarea { min-height: 0; }
+.rv-pdf-slot { background: var(--surface-2); }
+#rv-pdf-dock { position: fixed; z-index: 7; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+#rv-pdf-dock[hidden] { display: none; }
+#rv-pdf-dock iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--surface-2); }
+#rv-pdf-dock iframe.next { visibility: hidden; }
+@media print { #rv-pdf-dock { display: none !important; } }
+/* v1.92.0: photos under review: caption under each picture, Remove, and the Add tile */
+.ph-edit .ph-cap { width: 100%; margin-top: 4px; font-size: 13px; }
+.ph-edit figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ph-gone img { opacity: .35; filter: grayscale(1); }
+.ph-add { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; border: 2px dashed var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; text-align: center; padding: 8px; }
+.ph-add:hover { border-color: var(--accent, #2b6cb0); color: var(--text, inherit); }
+
 @media print { .rv { display: block; } .rv-side, .rv-pdf { display: none !important; } }
 .share-bar { position: fixed; left: 50%; bottom: 128px; z-index: 42; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 18px; background: var(--ink); color: var(--surface); font-weight: 500; box-shadow: 0 4px 16px rgb(0 0 0 / .25); }
 .share-bar[hidden] { display: none; }

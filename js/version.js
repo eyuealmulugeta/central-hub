@@ -1,2 +1,2 @@
 // The version shown under the logo. Raise it with each release (see docs/HANDOVER.md).
-export const APP_VERSION = 'v1.91.0';
+export const APP_VERSION = 'v1.92.0';

@@ -36,7 +36,7 @@ import { hubNotes, actions as spotActions, changes as spotChanges, submits as sp
 import { fromField } from '../engine/spotlight.js';
 import { engagementOf, ENGAGE_WORDS } from '../engine/evaluation.js';
 import { frPdf, frPreview } from './frpdf.js';
-import { photoEditor, photoChanges, photoActions, changeList, saveOfficeVersion, photosAfter, draftOf, dropDraft, olderVersions, FR_WEATHER, officeFull } from './officever.js';   // v0.55.0
+import { photoChanges, photoActions, changeList, saveOfficeVersion, photosAfter, draftOf, dropDraft, olderVersions, FR_WEATHER, officeFull } from './officever.js';   // v0.55.0
 
 /** v0.49.0: the report's engagement (5 points), for the office only: never on the client's copy. */
 const engChip = (r, c) => { const e = r.source === 'field' && engagementOf(r, c?.project?.crewStart); return e ? html`<span class="chip ${e.v >= 4 ? 'ok' : e.v >= 2 ? 'warn' : 'high'}" title="${Object.entries(ENGAGE_WORDS).map(([k, w]) => `${e.parts[k] ? '✓' : '✗'} ${w}`).join(' · ')}">Engagement ${e.v}/5</span>` : ''; };
@@ -309,7 +309,7 @@ function sheet(r, c, { reviewing: inReview = false } = {}) {
     ${sec('Safety', html`<p>${f.safety ? (f.safety === 'None' ? 'No incidents or near misses' : f.safety) : 'Not stated'}${f.toolbox == null ? '' : f.toolbox ? '. Toolbox talk held.' : '. No toolbox talk.'}</p>${f.safetyNotes?.length ? ul(f.safetyNotes) : ''}`, '', 'safety')}
     ${f.notes?.length ? sec('Notes', ul(f.notes)) : ''}
     ${sec('Next day schedule', f.plan?.length ? ul(f.plan) : none(), '', 'plan')}
-    ${f.photos ? (photoGrid(r, c) ? sec(`Photos, ${f.photos}`, html`${photoList(r).length ? html`<p class="muted">${clientIds(photoList(r), Array.isArray(f.clientPick) ? f.clientPick : null).length} of ${CLIENT_PHOTOS} chosen for the report (exactly ${CLIENT_PHOTOS}, 3 by 4 on page 2); every photo stays on the Dashboard and in Drive.${pickOk(r) ? ' Change them until the report is approved.' : ''}</p>` : ''}${photoGrid(r, c, { pick: pickOk(r) })}`, '', 'photos') : html`<p class="muted" id="sec-photos">${f.photos} photo${f.photos === 1 ? '' : 's'} in the PDF.</p>`) : ''}
+    ${f.photos ? (photoGrid(r, c) ? sec(`Photos, ${f.photos}`, html`${photoList(r).length ? html`<p class="muted">${clientIds(photoList(r), Array.isArray(f.clientPick) ? f.clientPick : null).length} of ${CLIENT_PHOTOS} chosen for the report (exactly ${CLIENT_PHOTOS}, 3 by 4 on page 2); every photo stays on the Dashboard and in Drive.${pickOk(r) ? ' Change them until the report is approved.' : ''}</p>` : ''}${photoGrid(r, c, { pick: pickOk(r), edit: inReview && r.source === 'field' && r.field?.pdf ? { draft: draftOf(r.id) } : null })}`, '', 'photos') : html`<p class="muted" id="sec-photos">${f.photos} photo${f.photos === 1 ? '' : 's'} in the PDF.</p>`) : ''}
     ${r.source === 'field' && !inReview ? replyBox(r, c) : ''}
   </div>`;
 }
@@ -470,9 +470,11 @@ export function render(c) {
   const doc = docOf && !isSiteUser(c) ? ws.reports.find(r => r.id === docOf) : null;
   if (doc) return docView(doc, c);
 
+  // v1.92.0 (owner, 2 Dec): the title, the approval buttons and the approval sections stay frozen on top; the details scroll
+  const title = html`<h2>${back ? `Field report, ${fmtDate(back.date)}` : cur ? `Field report to approve, ${fmtDate(cur.date)}` : 'Daily report'}${cur?.field?.no ? html` <span class="muted">No. ${cur.field.no}</span>` : ''}</h2>`;
   const formCard = html`
-    <section class="card">
-      <h2>${back ? `Field report, ${fmtDate(back.date)}` : cur ? `Field report to approve, ${fmtDate(cur.date)}` : 'Daily report'}${cur?.field?.no ? html` <span class="muted">No. ${cur.field.no}</span>` : ''}</h2>
+    <section class="card${cur ? ' rv-card' : ''}">
+      ${cur && !back ? '' : title}
       ${back ? html`
         <div class="sent-back">
           <p><b>${sentBack.decision === 'changes' ? `Sent back to ${back.by} for changes.` : `Approved. ${back.by} has been notified.`}</b></p>
@@ -481,10 +483,10 @@ export function render(c) {
           <button class="btn primary" type="button" data-act="goBack" data-fresh>Go back</button>
         </div>` : ''}
       <form data-form="report" class="form" ${back ? 'hidden' : ''}>
+        ${cur ? html`<div class="rv-head">${title}${decideBar(cur, c, Object.keys(suggested).length)}</div>` : ''}
         ${cur ? checkStrip(cur, c) : ''}
         ${cur ? sheet(cur, c, { reviewing: true }) : ''}
         ${cur ? html`<h3 class="rep-edit">Check the figures before approving</h3><p class="muted">Approving puts these quantities in the schedule and counts the day's attendance, pay and labour cost. Correct any figure here first.</p>` : ''}
-        ${cur?.source === 'field' && cur.field?.pdf ? photoEditor(cur) : ''}
         <div class="grid4">
           <label>Date <input type="date" name="date" value="${cur?.date || c.today}" max="${c.today}" required ${cur ? 'readonly' : ''}></label>
           <label>Prepared by <input name="by" list="team-names" value="${cur?.by || lead?.name || ''}" required>
@@ -559,7 +561,7 @@ export function render(c) {
             <label>Priority <select name="priority"><option>Normal</option><option>Urgent</option></select></label>
           </div>`}
 
-        ${cur ? decideBar(cur, c, Object.keys(suggested).length) : html`<div class="actions left">
+        ${cur ? '' : html`<div class="actions left">
           <button class="btn primary">Submit report</button>
           <button class="btn ghost" type="button" data-fresh data-act="clearForm" title="Clear everything typed in this form">Cancel</button>
           <span class="muted">${notice}</span>
@@ -593,7 +595,7 @@ export function render(c) {
   const listCard = html`
     <section class="card">
       <div class="toolbar">
-        <h2>Submitted reports</h2><span class="muted">${shown.length === reports.length ? reports.length : `${shown.length} of ${reports.length}`}</span><span class="grow"></span>
+        <h2>History</h2><span class="muted">${shown.length === reports.length ? reports.length : `${shown.length} of ${reports.length}`}</span><span class="grow"></span>
         <select data-chg="period" data-f="year" aria-label="Year"><option value="0">Every year</option>${options(pick.years.map(y => [y, String(y)]), period.year)}</select>
         <select data-chg="period" data-f="month" aria-label="Month"><option value="0">Every month</option>${options(pick.months.map(m => [m, monthName(m)]), period.month)}</select>
         <select data-chg="period" data-f="week" aria-label="Week"><option value="0">Every week</option>${options(pick.weeks.map(w => [w, `Week ${w}`]), period.week)}</select>
@@ -618,7 +620,7 @@ export function render(c) {
       ${binBody()}
     </section>`;
 
-  // Reading a report: its PDF on top, then the details or the form to confirm it, and the history beside it.
+  // Reading a report: the details or the form to confirm it, its PDF beside it. v1.92.0: the history is under Daily report.
   if (open) {
     return html`
       <div class="rv">
@@ -628,13 +630,12 @@ export function render(c) {
         </div>
         <aside class="rv-side">
           ${pdfCard(open, c)}
-          <section class="card" aria-label="History of reports">${historyList(reports, open.id)}</section>
         </aside>
       </div>`;
   }
-  // v1.75.0 (owner, 19 Nov): Daily report (write and approve) and Review (the past reports) are two tabs of Reports
-  return html`<div class="side">${fieldCard}
-    ${reviewPage && !back ? listCard : formCard}</div>`;
+  // v1.75.0 (owner, 19 Nov): Daily report and Review are two tabs of Reports. v1.92.0 (owner, 2 Dec): From Field Report
+  // (the reports to approve) is directly under Review; History (every report) is under Daily report
+  return html`<div class="side">${reviewPage && !back ? fieldCard || listCard : html`${formCard}${back ? '' : listCard}`}</div>`;
 }
 
 /** v0.80.0: the screen's style rules of the report sheet (colours, sections, photos), for the consultant's copy. */
@@ -671,20 +672,31 @@ function docView(r, c) {
 const pickOk = r => store.canApprove && r.source === 'field' && r.review !== 'done';
 
 /* v1.90.0 (owner, 25 Nov): photo edits show at once in the PDF on the page (a preview made here; Drive's PDF changes on save). */
-const previews = new Map();   // report id -> { key, url, busy }
+const previews = new Map();   // report id -> { key, url, busy, want, timer }
 const editKey = d => (d.gone.length || d.added.length || Object.keys(d.cap).length ? JSON.stringify([d.cap, d.gone, d.added.map(p => [p.id, p.cap])]) : '');
+// v1.92.0 (owner, 2 Dec): no new PDF on every touch: one rebuild a moment after the last saved edit
+export const PREVIEW_WAIT_MS = 1200;
 function previewOf(r, c) {
   const d = draftOf(r.id), key = editKey(d), pv = previews.get(r.id) || {};
   if (!key) return null;
-  if (pv.key !== key && !pv.busy) {
-    previews.set(r.id, { ...pv, busy: true });
-    frPreview(c, r, d, officeFull).catch(() => '').then(url => {
-      if (pv.url && url) URL.revokeObjectURL(pv.url);
-      previews.set(r.id, { key, url: url || pv.url || '', busy: false });
-      store.notify();
-    });
+  if (pv.key !== key && pv.want !== key) {
+    clearTimeout(pv.timer);
+    previews.set(r.id, { ...pv, want: key, timer: setTimeout(() => buildPreview(r, c), PREVIEW_WAIT_MS) });
   }
   return previews.get(r.id);
+}
+function buildPreview(r, c) {
+  const pv = previews.get(r.id) || {}, key = editKey(draftOf(r.id));
+  if (!key || pv.key === key) return;
+  if (pv.busy) { previews.set(r.id, { ...pv, timer: setTimeout(() => buildPreview(r, c), PREVIEW_WAIT_MS) }); return; }
+  previews.set(r.id, { ...pv, busy: true });
+  frPreview(c, r, draftOf(r.id), officeFull).catch(() => '').then(url => {
+    const now = previews.get(r.id) || {};
+    if (now.url && url) { const old = now.url; setTimeout(() => URL.revokeObjectURL(old), 15000); }   // the dock shows it until the new one has loaded
+    previews.set(r.id, { ...now, key, url: url || now.url || '', busy: false });
+    if (editKey(draftOf(r.id)) !== key) previews.set(r.id, { ...previews.get(r.id), want: '', timer: setTimeout(() => buildPreview(r, c), PREVIEW_WAIT_MS) });
+    store.notify();
+  });
 }
 
 /** The report's own PDF, shown from Google Drive. */
@@ -702,9 +714,11 @@ function pdfCard(r, c) {
     <div class="toolbar"><h3>Field Report PDF, ${fmtDate(r.date)}</h3><span class="grow"></span>${same}
       <a class="btn small" href="https://drive.google.com/file/d/${x.pdfId}/view" target="_blank" rel="noopener">Open in Drive</a>${locate(x, f)}</div>
     ${(() => { const pv = r.source === 'field' && r.review === 'pending' ? previewOf(r, c) : null;
-      return pv ? html`<p class="chip info">Preview with your photo changes${pv.busy ? ' · updating…' : ''}. Not saved yet: Drive's PDF changes when you save the office version.</p>
-        ${pv.url ? html`<iframe class="rv-pdf" src="${pv.url}" title="Preview of ${fmtDate(r.date)} with your changes"></iframe>` : html`<p class="muted">Making the preview…</p>`}`
-      : html`<iframe class="rv-pdf" src="https://drive.google.com/file/d/${x.pdfId}/preview" title="Field Report PDF of ${fmtDate(r.date)}" loading="lazy"></iframe>
+      // v1.92.0: a place on the page only; the PDF frame itself stays on the screen across redraws (ui/pdfdock.js)
+      const drive = `https://drive.google.com/file/d/${x.pdfId}/preview`;
+      return pv ? html`<p class="chip info">Preview with your photo changes${pv.busy || pv.want !== pv.key ? ' · updating…' : ''}. Not saved yet: Drive's PDF changes when you save the office version.</p>
+        <div class="rv-pdf rv-pdf-slot" data-pdf="${pv.url ? `${pv.url}#page=2&view=FitV` : drive}" data-title="Preview of ${fmtDate(r.date)} with your changes"></div>`
+      : html`<div class="rv-pdf rv-pdf-slot" data-pdf="${drive}" data-title="Field Report PDF of ${fmtDate(r.date)}"></div>
     <p class="muted">Shown through Google Drive: you need to be signed in to Google with access to the file.</p>`; })()}
     ${olderList(r, c)}${versionList(r)}
   </section>`;
@@ -738,25 +752,13 @@ function readCard(r, c) {
     <div class="toolbar"><h2>Field report, ${fmtDate(r.date)}</h2>${r.field?.no ? html`<span class="muted">No. ${r.field.no}</span>` : ''} ${engChip(r, c)}${r.field?.replaced ? chip(`Replaced an older report${r.field.replaced !== '?' ? ` No. ${r.field.replaced}` : ''}`, 'warn') : ''}<span class="grow"></span>
       ${isSiteUser(c) ? '' : html`<button class="btn small primary" data-act="openDoc" data-fresh data-id="${r.id}" title="The formal report to print or send">Daily site report</button>`}
       ${r.source === 'field' && r.review === 'done' && r.field?.pdf && store.canApprove ? html`<button class="btn small" data-act="officeCorrect" data-id="${r.id}" title="Back to To approve; your corrections become a new office version">Correct</button>` : ''}
-      <button class="btn ghost small" data-act="remove" data-id="${r.id}" title="Moves it to the recycle bin">Delete</button></div>
+      <button class="btn ghost small" data-act="remove" data-id="${r.id}" title="Moves it to the recycle bin">Delete</button>
+      <button class="btn small" data-act="closeView" data-fresh>Close</button></div>
     ${offlineSent(r.field) ? html`<p class="notice warn no-print">${offlineSent(r.field)}</p>` : ''}${fewSent(r, c)}${approvalLine(r)}
     ${(r.pastApprovals || []).map(a => html`<p class="muted no-print">Earlier approval of version ${a.v}: ${a.by}${a.at ? `, ${at(a.at)}` : ''}</p>`)}
     ${replyNotice ? html`<p class="callout ok"><b>✓</b> <span>${replyNotice}</span></p>` : notice ? html`<p class="callout ok"><b>✓</b> <span>${notice}</span></p>` : ''}
     ${sheet(r, c)}
   </section>`;
-}
-
-/** Every report of the project, newest first, to move between them. */
-function historyList(reports, activeId) {
-  return html`
-    <div class="toolbar"><h3>History</h3><span class="grow"></span><button class="btn small" data-act="closeView" data-fresh>Close</button></div>
-    <ul class="timeline">${reports.map(r => {
-      const [label, cls] = FIELD_STATUS[r.field?.status] || [];
-      return html`<li class="${r.id === activeId ? 'on' : ''}"><button type="button" class="link tl" data-act="openReport" data-fresh data-id="${r.id}">
-        <span><b>${fmtDate(r.date)}</b> ${r.review === 'pending' ? chip('To approve', 'warn') : ''}${r.field?.nowork ? chip('No work') : label && r.source === 'field' ? chip(label, cls) : ''}</span>
-        <span class="muted">${r.field?.nowork ? r.field.reason || '' : `${r.by}, ${sum(r.manpower || [], m => m.count)} on site`}</span>
-        ${r.approval || r.approvedBy ? html`<span class="muted small">Approved by ${r.approval?.by || r.approvedBy}${(r.approval?.at || r.approvedAt) ? `, ${at(r.approval?.at || r.approvedAt)}` : ''}${r.approval?.sig ? ', signed' : ''}</span>` : ''}</button></li>`;
-    })}</ul>`;
 }
 
 /** v0.26.0: deleted reports are in the hub's recycle bin (Admin settings); this line points there. */

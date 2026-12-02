@@ -5,7 +5,6 @@
 // corrections change Central Hub's figures and are only listed. Photos added from the gallery (Central Hub only) go
 // to the report's Drive folder and are flagged "From gallery" on the report page and in the PDF.
 
-import { html } from './dom.js';
 import { photoList } from './photos.js';
 import { pictureFor, PASSPORT } from '../core/image.js';
 import { fieldPhotoPut, reviewFieldReport } from '../sync/fieldreport.js';
@@ -86,25 +85,15 @@ export async function saveOfficeVersion({ pid, code, cur, changes, draft, weathe
   return { v, before, office: { ...office, v } };
 }
 
-/** The photos of the report under review, each with its caption to change and Remove, and Add from gallery. */
-export function photoEditor(cur) {
-  const d = draftOf(cur.id), list = photoList(cur);
-  const row = p => html`<li class="row"><span class="row-main"><span>${p.time || ''} ${p.zone || ''} ${p.task || ''}</span>
-    <input data-chg="phCap" data-id="${cur.id}" data-p="${p.id}" value="${d.cap[p.id] ?? capOf(p)}" placeholder="Caption" aria-label="Caption" ${d.gone.includes(p.id) ? 'disabled' : ''}></span>
-    <label class="check"><input type="checkbox" data-chg="phDrop" data-id="${cur.id}" data-p="${p.id}" ${d.gone.includes(p.id) ? 'checked' : ''}> Remove</label></li>`;
-  const added = p => html`<li class="row"><img class="ph-thumb" src="${p.data}" alt=""><span class="row-main">
-    <input data-chg="phAddCap" data-id="${cur.id}" data-p="${p.id}" value="${p.cap}" placeholder="Caption" aria-label="Caption"><span class="chip info">${GALLERY}</span></span>
-    <button type="button" class="btn ghost small" data-act="phUnadd" data-id="${cur.id}" data-p="${p.id}">Take out</button></li>`;
-  return html`<h3>Photos</h3><p class="muted">Change a caption, remove a photo or add photos from the gallery. They go into the report's PDF as a new office version; a gallery photo is marked "${GALLERY}".</p>
-    ${list.length || d.added.length ? html`<ul class="list">${list.map(row)}${d.added.map(added)}</ul>` : ''}
-    <label class="btn small">Add from gallery <input type="file" accept="image/*" multiple hidden data-chg="phAdd" data-id="${cur.id}"></label>`;
-}
+/* v1.92.0 (owner, 2 Dec): the separate list of caption fields is gone: captions, Remove and Add picture from gallery are
+ * on the pictures themselves (photoGrid's `edit`, ui/photos.js). */
 
 /** The changes of the photo editor (spread into the page's `changes`). */
 export const photoChanges = {
   phCap(el) { draftOf(el.dataset.id).cap[el.dataset.p] = el.value.trim(); store.notify(); },   // v1.90.0: the preview follows
   phDrop(el) { const d = draftOf(el.dataset.id); d.gone = d.gone.filter(x => x !== el.dataset.p).concat(el.checked ? [el.dataset.p] : []); store.notify(); },
   phAddCap(el) { const p = draftOf(el.dataset.id).added.find(x => x.id === el.dataset.p); if (p) p.cap = el.value.trim(); store.notify(); },
+  phAddDrop(el) { const d = draftOf(el.dataset.id); if (el.checked) d.added = d.added.filter(x => x.id !== el.dataset.p); store.notify(); },   // v1.92.0: Remove on an added picture
   async phAdd(el) {
     const d = draftOf(el.dataset.id);
     for (const f of el.files || []) {

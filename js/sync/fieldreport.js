@@ -166,6 +166,8 @@ export const fieldFingerprint = (out, since) => JSON.stringify([
   (out.reports || []).filter(m => m.date >= since).map(m => [m.date, m.version || 1, m.status || '', (m.comments || []).length]),
   (out.nowork || []).filter(n => n.date >= since).map(n => n.date),
   (out.attendance || []).map(a => [a.date, a.at]),
+  // v1.97.0 (owner, 5 Dec: day-offs marked in Field Report did not reach Central Hub): the days off and No activity count too
+  [...(out.nonWorking || [])].sort(), out.noAct || {},
 ]);
 
 /** Earliest date worth asking for: a few days before the newest report already imported. */

@@ -755,7 +755,8 @@ function pdfCard(r, c) {
   if (isSiteUser(c)) return '';
   const x = fileOf(c.ws, r);
   // v0.54.0 (20b): the same PDF as Field Report, drawn here by its own builder (ui/frpdf.js), and the client copy
-  const same = r.source === 'field' ? html`<button class="btn small" data-act="frPdf" data-id="${r.id}" title="The report PDF (one for everyone, v1.62.0), made here from the report Field Report keeps in the database">PDF</button>` : '';
+  const same = r.source === 'field' ? html`<button class="btn small" data-act="frPdf" data-id="${r.id}" title="The report PDF (one for everyone, v1.62.0), made here from the report Field Report keeps in the database">PDF</button>${
+    r.review === 'done' && r.field?.pdf && store.canApprove ? html` <button class="btn small" data-act="frToDrive" data-id="${r.id}" title="Makes the approved PDF (approver's name and signature) and puts it in Drive beside the site's PDF (v1.97.0)">To Drive</button>` : ''}` : '';
   if (!x.pdfId) {
     return html`<section class="card"><div class="toolbar"><h3>Report PDF</h3><span class="grow"></span>${same}</div><p class="muted">${r.source === 'field' ? 'No PDF came with this report.' : 'This report was typed in Central Hub, so there is no Field Report PDF.'}</p></section>`;
   }
@@ -906,7 +907,10 @@ export const submits = {
       const id = cur.id, projectId = c.project.id, msg = pinsMessage(cur.pins, (fd.get('msg') || '').trim());
       sending.add(id);
       let officeLine = '';
-      const office = !officeChanges.length ? Promise.resolve('') : saveOfficeVersion({ pid: projectId, code: c.project.fieldCode || '', cur, changes: officeChanges, draft, weather: fd.get('weather'), who: { name: who, email: store.user?.email || '' }, edits: edited ? fx : null, crew: crewChanged ? manpower : null, log: editLog })
+      // v1.97.0 (audit fix 4, 5 Dec): with no office edits the approved PDF (approver's name and signature) goes to Drive too
+      const signedPdf = () => { const rec = store.project?.id === projectId && store.ws.reports.find(x => x.id === id);
+        return !rec ? Promise.resolve('') : officePdfToDrive(c, rec, rec.field?.office?.v || 1).then(n => `The approved PDF is in Drive (${n}).`, err => `The approved PDF did not reach Drive (${err.message}); press To Drive under the report.`); };
+      const office = !officeChanges.length ? signedPdf() : saveOfficeVersion({ pid: projectId, code: c.project.fieldCode || '', cur, changes: officeChanges, draft, weather: fd.get('weather'), who: { name: who, email: store.user?.email || '' }, edits: edited ? fx : null, crew: crewChanged ? manpower : null, log: editLog })
         .then(out => {
           dropDraft(id);
           if (store.project?.id === projectId) store.update(ws => { const rec = ws.reports.find(x => x.id === id); if (!rec) return;
@@ -1031,6 +1035,15 @@ export const actions = {
     if (full) tell(`${CLIENT_PHOTOS} photos are chosen for the client. Untick one first.`);
   },
   frPdf(el, c) { const r = c.ws.reports.find(x => x.id === el.dataset.id); if (r && !isSiteUser(c)) frPdf(c, r, false, +el.dataset.v || 0); },
+  // v1.97.0 (audit fix 4): the approved PDF to Drive, for an approval made before v1.97.0 or one whose upload failed
+  frToDrive(el, c) {
+    const r = c.ws.reports.find(x => x.id === el.dataset.id);
+    if (!r || isSiteUser(c) || r.review !== 'done' || !store.canApprove) return;
+    notice = `Making the approved PDF of ${fmtDate(r.date)}…`;
+    officePdfToDrive(c, r, r.field?.office?.v || 1)
+      .then(n => { notice = `The approved PDF of ${fmtDate(r.date)} is in Drive (${n}).`; }, err => { notice = `The approved PDF did not reach Drive (${err.message}).`; })
+      .finally(() => store.notify());
+  },
   frClient(el, c) { const r = c.ws.reports.find(x => x.id === el.dataset.id); if (r && !isSiteUser(c)) frPdf(c, r, true, +el.dataset.v || 0); },
   ...photoActions,
   /** v0.55.0: correct an approved site report: it goes back to To approve; the old approval stays with the old version. */

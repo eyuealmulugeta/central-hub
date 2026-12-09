@@ -2264,3 +2264,18 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 2px; 
 .rep-doc [data-fx]:not([type=checkbox]) { background: var(--surface); }
 .edit-log { margin: 8px 0; }
 .edit-log summary { cursor: pointer; }
+
+/* v1.98.0 (owner, 6 Dec): PDF pages and full screen; + Add on the report sections; the Add crew tab; pictures from crews */
+.pdf-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; flex-wrap: wrap; }
+.pdf-count { font-size: .9em; color: var(--muted); min-width: 90px; text-align: center; }
+#rv-pdf-dock .pdf-fsbar { display: none; }
+#rv-pdf-dock.fs, #rv-pdf-dock:fullscreen { z-index: 1000; inset: 0 !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important; clip-path: none !important; border-radius: 0; outline: none; }
+#rv-pdf-dock.fs .pdf-fsbar, #rv-pdf-dock:fullscreen .pdf-fsbar { display: flex; align-items: center; gap: 10px; position: absolute; top: 0; left: 0; right: 0; height: 48px; padding: 0 12px; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
+#rv-pdf-dock.fs .pdf-fsbar .grow { flex: 1; }
+#rv-pdf-dock.fs iframe { top: 48px; height: calc(100% - 48px); pointer-events: none; }
+.fx-add { margin-top: 6px; }
+.fx-tabs { display: flex; gap: 6px; margin: 0 0 8px; }
+.ph-add.ph-busy { opacity: .7; cursor: progress; }
+button.ph.ph-add { font: inherit; color: var(--muted); background: none; }
+.ph-crew { margin-top: 10px; }
+.ph-crew .ph-grid img { aspect-ratio: 4 / 3; object-fit: cover; }

@@ -231,7 +231,7 @@ const captureFields = () => [...root.querySelectorAll(LOOSE)].map(el => ({
 function restoreFields(kept) {
   const now = [...root.querySelectorAll(LOOSE)];
   // the same form must still be on screen, field for field
-  if (now.length !== kept.length || now.some((el, i) => signature(el) !== kept[i].sig)) return false;
+  if (now.length !== kept.length || now.some((el, i) => signature(el) !== kept[i].sig)) return restoreByName(now, kept);
   let any = false;
   now.forEach((el, i) => {
     const k = kept[i];
@@ -240,6 +240,27 @@ function restoreFields(kept) {
     else if (el.tagName !== 'SELECT' || [...el.options].some(o => o.value === k.value)) el.value = k.value;
     any = true;
   });
+  return any;
+}
+/**
+ * v1.98.0 (owner, 6 Dec: "changes are not applied" after adding a gallery photo): a picture added or a crew member moved
+ * changes the number of fields, and everything typed in the report was dropped. Named fields are now matched by name
+ * (and their order among fields of the same name), so what was typed stays; unnamed fields are left as drawn.
+ */
+function restoreByName(now, kept) {
+  const key = (sig, seen) => { const n = seen.get(sig) || 0; seen.set(sig, n + 1); return `${sig}#${n}`; };
+  const was = new Map(), seenK = new Map();
+  for (const k of kept) { const id = key(k.sig, seenK); if (k.dirty && !k.sig.endsWith('|')) was.set(id, k); }
+  if (!was.size) return false;
+  let any = false;
+  const seenN = new Map();
+  for (const el of now) {
+    const k = was.get(key(signature(el), seenN));
+    if (!k) continue;
+    if (ticked(el)) el.checked = k.value;
+    else if (el.tagName !== 'SELECT' || [...el.options].some(o => o.value === k.value)) el.value = k.value;
+    any = true;
+  }
   return any;
 }
 

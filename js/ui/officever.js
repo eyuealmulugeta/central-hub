@@ -16,7 +16,9 @@ export const GALLERY = 'From gallery';
 /** Field Report's weather words: an office correction of a site report uses the same list, so its PDF picture fits. */
 export const FR_WEATHER = WEATHER;
 
-const drafts = new Map();   // report id -> { cap: { photoId: text }, gone: [photoId], added: [{ id, data, cap }] }
+const drafts = new Map();   // report id -> { cap: { photoId: text }, gone: [photoId], added: [{ id, data, cap, at, from?, crew? }], adding: n }
+/** v1.98.0: a time as the site's photos carry it ("14:05"), never a full date-time or a file name. */
+export const hhmm = t => { if (/^\d\d:\d\d$/.test(String(t || ''))) return t; const d = new Date(t || Date.now()); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 export const draftOf = id => { if (!drafts.has(id)) drafts.set(id, { cap: {}, gone: [], added: [] }); return drafts.get(id); };
 export const dropDraft = id => drafts.delete(id);
 const newId = () => `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -39,7 +41,8 @@ export function changeList(cur, { weather, manpower = [], entries = [], reported
     if (draft.gone.includes(p.id)) out.push(`Photo removed: ${capOf(p) || p.id}`);
     else if (draft.cap[p.id] != null && draft.cap[p.id] !== capOf(p)) out.push(`Photo caption: ${capOf(p) || 'none'} to ${draft.cap[p.id] || 'none'}`);
   }
-  if (draft.added.length) out.push(`${draft.added.length} photo${draft.added.length === 1 ? '' : 's'} added from the gallery`);
+  // v1.98.0: each added picture with its caption, and the crew it came from
+  for (const p of draft.added) out.push(p.from ? `Photo added from ${p.crew || 'a crew'}: ${p.cap || 'no caption'}` : `Photo added from the gallery: ${p.cap || 'no caption'}`);
   return out;
 }
 
@@ -49,7 +52,7 @@ export const galleryCap = cap => [cap, GALLERY].filter(Boolean).join(' · ');
 /** The report page's photo list after the office's edits (Field Report's photoFiles). */
 export const photosAfter = (list = [], draft) => [
   ...list.filter(p => !draft.gone.includes(p.id)).map(p => (draft.cap[p.id] != null ? { ...p, caption: draft.cap[p.id] } : p)),
-  ...draft.added.map(p => ({ id: p.id, caption: p.cap || '', gallery: true })),
+  ...draft.added.map(p => ({ id: p.id, caption: p.cap || '', gallery: true, time: hhmm(p.at) })),
 ];
 
 /** The whole report (Field Report 2.23.0's `full`) with the office's weather and photo changes. Crew and progress stay. */
@@ -59,7 +62,7 @@ export function officeFull(full, { weather, draft, at, edits = null, crew = null
   if (weather && FR_WEATHER.includes(weather)) r.start = { ...(r.start || {}), cond: weather };
   r.photos = [
     ...(r.photos || []).filter(p => !draft.gone.includes(p.id)).map(p => (draft.cap[p.id] != null ? { ...p, caption: draft.cap[p.id] } : p)),
-    ...draft.added.map(p => ({ id: p.id, at, caption: p.cap || '', gallery: true })),   // v1.55.0: the flag only; the PDF labels the office copy
+    ...draft.added.map(p => ({ id: p.id, at: hhmm(p.at || at), caption: p.cap || '', gallery: true })),   // v1.55.0: the flag only; v1.98.0: the time as "14:05"
   ];
   return { ...full, r };
 }
@@ -96,15 +99,23 @@ export const photoChanges = {
   phDrop(el) { const d = draftOf(el.dataset.id); d.gone = d.gone.filter(x => x !== el.dataset.p).concat(el.checked ? [el.dataset.p] : []); store.notify(); },
   phAddCap(el) { const p = draftOf(el.dataset.id).added.find(x => x.id === el.dataset.p); if (p) p.cap = el.value.trim(); store.notify(); },
   phAddDrop(el) { const d = draftOf(el.dataset.id); if (el.checked) d.added = d.added.filter(x => x.id !== el.dataset.p); store.notify(); },   // v1.92.0: Remove on an added picture
+  // v1.98.0 (owner, 6 Dec: "adding the image struggles"): "Adding n pictures…" at once, each picture shown when ready,
+  // the time it was taken (the file's time) as its caption time, and a picture that cannot be read is said
   async phAdd(el) {
-    const d = draftOf(el.dataset.id);
-    for (const f of el.files || []) {
-      const pic = await pictureFor(f, PASSPORT).catch(() => null);
-      if (pic && /^data:image\/jpeg/.test(pic.dataUrl)) d.added.push({ id: newId(), data: pic.dataUrl, cap: '' });
-      else if (pic) d.added.push({ id: newId(), data: await asJpeg(pic.dataUrl), cap: '' });
-    }
+    const d = draftOf(el.dataset.id), files = [...(el.files || [])];
     el.value = '';
+    if (!files.length) return;
+    d.adding = (d.adding || 0) + files.length;
     store.notify();
+    let bad = 0;
+    for (const f of files) {
+      const pic = await pictureFor(f, PASSPORT).catch(() => null);
+      const data = !pic ? '' : /^data:image\/jpeg/.test(pic.dataUrl) ? pic.dataUrl : await asJpeg(pic.dataUrl);
+      if (data) d.added.push({ id: newId(), data, cap: '', at: hhmm(f.lastModified || Date.now()) }); else bad++;
+      d.adding = Math.max(0, d.adding - 1);
+      store.notify();
+    }
+    if (bad) alert(`${bad} picture${bad === 1 ? '' : 's'} could not be read. Choose a JPEG or PNG photo.`);
   },
 };
 export const photoActions = {

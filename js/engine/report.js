@@ -82,6 +82,19 @@ export function saturdayDue(ws, today) {
 
 /** ops Week 1 (W3): the Monday after `day` (a Saturday gives the next day but one), when the approved weekly report is emailed at 08:30. */
 export const mondayAfter = day => { const n = toDay(day); return fromDay(n + ((8 - ((n + 4) % 7)) % 7 || 7)); };
+/** v1.98.1 (owner, 7 Dec): the weekly report goes without photos; the monthly and custom ones keep them. */
+export const withPhotos = d => d?.kind !== 'weekly';
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** v1.98.1: the weekday of a day ('2026-12-07' -> 'Monday'). */
+export const dayName = day => DAYS[(((toDay(day) + 4) % 7) + 7) % 7];
+/**
+ * v1.98.1 (owner, 7 Dec): the day the approved weekly report is emailed at about 08:30 Addis Ababa: the Monday after the week,
+ * or, when it is approved after that Monday's send (08:15 on, the trigger runs 08:15 to 08:45), the next day.
+ */
+export function sendDay(periodTo, now = Date.now()) {
+  const addis = new Date(now + 3 * 3600e3).toISOString(), today = addis.slice(0, 10), hm = addis.slice(11, 16), mon = mondayAfter(periodTo);
+  return today < mon || (today === mon && hm < '08:15') ? mon : fromDay(toDay(today) + 1);
+}
 /** ops Week 1 (W2, W4): the email of an approved weekly report: to the one GM who approved it, nobody else. */
 export function weeklyMail({ project, doc, to, sender = 'Amistad Prefab' }) {
   const addr = String(to || '').trim().toLowerCase();
@@ -106,7 +119,7 @@ export function autoReport(ctx, { kind, from, to }, number) {
     id: uid('d'), type: 'report', kind, number, date: ctx.today, due: '', status: 'draft', auto: true,
     party: { name: '', address: '', contact: '', taxId: '', ...(ctx.project.client || {}) },
     period: { from, to }, remarks: '', data: reportSnapshot(ctx, from, to, { weekly: true }), lines: [], subtotal: 0, amountDue: 0,
-    photos: spreadPhotos(photoPool(ctx.ws, from, to)).map(p => ({ pdf: p.pdf, id: p.id, date: p.date, caption: p.caption })),
+    photos: !withPhotos({ kind }) ? [] : spreadPhotos(photoPool(ctx.ws, from, to)).map(p => ({ pdf: p.pdf, id: p.id, date: p.date, caption: p.caption })),
   };
 }
 

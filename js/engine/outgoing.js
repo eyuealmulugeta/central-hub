@@ -22,7 +22,7 @@ export const keyOf = (kind, id) => `${kind}_${String(id || '').replace(/[^A-Za-z
 
 // what changes without changing what the document says
 const VOLATILE = new Set(['status', 'sentAt', 'sentTo', 'approvedAt', 'approvedBy', 'issuedAt', 'paidAt', 'payments', 'paid', 'updated', 'updatedAt',
-  '_o', 'emails', 'reminders', 'remindedAt', 'history', 'log', 'seen', 'archived', 'archivedAt', 'driveId', 'signRequests', 'closedAt', 'closed', 'notes']);
+  '_o', 'mail', 'emails', 'reminders', 'remindedAt', 'history', 'log', 'seen', 'archived', 'archivedAt', 'driveId', 'signRequests', 'closedAt', 'closed', 'notes']);
 const stable = v => (Array.isArray(v) ? v.map(stable) : v && typeof v === 'object'
   ? Object.fromEntries(Object.keys(v).filter(k => !VOLATILE.has(k)).sort().map(k => [k, stable(v[k])])) : v);
 /** A short fingerprint of what the document says (FNV-1a of its stable fields). */

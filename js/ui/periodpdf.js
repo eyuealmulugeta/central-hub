@@ -7,6 +7,7 @@ import { fieldPhoto } from '../sync/fieldreport.js';
 import { downloadFile } from '../sync/share.js';
 import { reporterSig } from '../engine/sitesig.js';
 import { tell } from '../core/image.js';
+import { withPhotos } from '../engine/report.js';
 
 const asDataUrl = url => fetch(url).then(x => (x.ok ? x.blob() : null)).then(b => (b ? new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(''); f.readAsDataURL(b); }) : '')).catch(() => '');
 const sizeOf = src => new Promise(ok => { const i = new Image(); i.onload = () => ok({ w: i.naturalWidth || 4, h: i.naturalHeight || 3 }); i.onerror = () => ok({ w: 4, h: 3 }); i.src = src; });
@@ -25,7 +26,8 @@ export async function periodBlob(c, d) {
     const JsPDF = await loadPdfLib();
     const code = c.project.fieldCode || '';
     const photos = [];
-    for (const ph of d.photos || []) {
+    const want = withPhotos(d) ? d.photos || [] : [];   // v1.98.1 (owner, 7 Dec): the weekly report has no photos
+    for (const ph of want) {
       const b64 = code ? await fieldPhoto(code, ph.pdf, ph.id).catch(() => '') : '';
       if (!b64) continue;
       const data = `data:image/jpeg;base64,${b64}`;
@@ -33,7 +35,7 @@ export async function periodBlob(c, d) {
     }
     const logo = await asDataUrl('assets/fr/icon-192.png');
     const doc = buildPeriodPdf(JsPDF, periodInput(c, d, { logo, photos }));
-    return { blob: doc.output('blob'), name: periodFileName(c, d), missing: (d.photos || []).length - photos.length };
+    return { blob: doc.output('blob'), name: periodFileName(c, d), missing: want.length - photos.length };
 }
 
 export async function periodPdf(c, d) {

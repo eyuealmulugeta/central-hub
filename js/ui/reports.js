@@ -36,9 +36,10 @@ import { hubNotes, actions as spotActions, changes as spotChanges, submits as sp
 import { fromField } from '../engine/spotlight.js';
 import { engagementOf, ENGAGE_WORDS } from '../engine/evaluation.js';
 import { frPdf, frPreview, officePdfOf, officePdfToDrive } from './frpdf.js';   // officePdfOf: v1.93.0; officePdfToDrive: v1.94.0
-import { edInfo, edActivities, edPlan, edRequests, edDelays, edSafety, edNotes, edEquipment, edAttendance } from './fieldeditui.js';   // v1.96.0
+import { pdfBar, pdfActions } from './pdfdock.js';   // v1.98.0: pages and full screen
+import { edInfo, edActivities, edPlan, edRequests, edDelays, edSafety, edNotes, edEquipment, edAttendance, fxActions, dropMore } from './fieldeditui.js';   // v1.96.0; fxActions, dropMore: v1.98.0
 import { readEdits, editProblems, editChanges, changeLine, fieldWithEdits } from '../engine/fieldedit.js';   // v1.96.0
-import { photoChanges, photoActions, changeList, saveOfficeVersion, photosAfter, draftOf, dropDraft, olderVersions, FR_WEATHER, officeFull } from './officever.js';   // v0.55.0
+import { photoChanges, photoActions, changeList, saveOfficeVersion, photosAfter, draftOf, dropDraft, olderVersions, FR_WEATHER, officeFull, hhmm as clock } from './officever.js';   // v0.55.0; clock: v1.98.0
 
 /** v0.49.0: the report's engagement (5 points), for the office only: never on the client's copy. */
 const engChip = (r, c) => { const e = r.source === 'field' && engagementOf(r, c?.project?.crewStart); return e ? html`<span class="chip ${e.v >= 4 ? 'ok' : e.v >= 2 ? 'warn' : 'high'}" title="${Object.entries(ENGAGE_WORDS).map(([k, w]) => `${e.parts[k] ? '✓' : '✗'} ${w}`).join(' · ')}">Engagement ${e.v}/5</span>` : ''; };
@@ -302,20 +303,41 @@ function sheet(r, c, { reviewing: inReview = false, edit = null } = {}) {
       ${sec('Equipment', ed ? edEquipment(r) : f.equipment?.length ? table(['Equipment', 'Qty', 'Hours', 'Status'], f.equipment.map(e => [e.name, e.qty, e.hrs, e.status || '']), [1, 2]) : none(), '', 'equipment')}
     </div>
 
-    ${att.length ? sec(`Attendance, ${present} of ${att.length} present`, ed ? edAttendance(r) : table(['Name', 'State', 'Overtime'],
+    ${att.length ? sec(`Attendance, ${present} of ${att.length} present`,ed ? edAttendance(r) : table(['Name', 'State', 'Overtime'],
       att.map(a => [a.name, a.state || 'present', a.ot > 0 ? `${num(a.ot)} h` : '']), [2]), '', 'attendance') : ''}
+    ${ed && !f.delayItems?.length && !f.delays?.length ? sec('Delays, for the claim record', edDelays(r), '', 'delays') : ''}
     ${f.delayItems?.length ? sec('Delays, for the claim record', ed ? edDelays(r) : table(['Cause', 'Responsible', 'Hours', 'Task', 'People idle'],
       f.delayItems.map(d => [`${d.cause || 'Delay'}${d.note ? `. ${d.note}` : ''}`, d.party || '', num(d.hours), d.taskId ? task(d.taskId)?.name || 'a task' : '', d.idlePeople || '']), [2, 4]), '', 'delays')
       : f.delays?.length ? sec(`Work delay, ${num(sum(f.delays, d => +d.h || 0))} h`, ul(f.delays.map(d => `${d.k}${d.h != null ? `: ${d.h} h` : ''}`)), '', 'delays') : ''}
-    ${requests.length ? sec('Requests', ed && (f.requests || []).length ? edRequests(r) : table(['Priority', 'Request'], requests.map(x => [x.priority || 'Normal', x.text || ''])), '', 'requests') : ''}
+    ${requests.length || ed ? sec('Requests', ed && ((f.requests || []).length || !requests.length) ? edRequests(r) : table(['Priority', 'Request'], requests.map(x => [x.priority || 'Normal', x.text || ''])), '', 'requests') : ''}
     ${f.received?.length ? sec('Materials received', table(['Material', 'Qty', 'Note'], f.received.map(x => [x.name, `${num(x.qty)} ${x.unit || ''}`, x.note || '']), [1]), '', 'materials') : ''}
     ${f.instructions?.length ? sec('Instructions from the client', ul(f.instructions)) : ''}
     ${sec('Safety', ed ? edSafety(r) : html`<p>${f.safety ? (f.safety === 'None' ? 'No incidents or near misses' : f.safety) : 'Not stated'}${f.toolbox == null ? '' : f.toolbox ? '. Toolbox talk held.' : '. No toolbox talk.'}</p>${f.safetyNotes?.length ? ul(f.safetyNotes) : ''}`, '', 'safety')}
     ${ed ? sec('Notes', edNotes(r), '', 'notes') : f.notes?.length ? sec('Notes', ul(f.notes)) : ''}
     ${sec('Next day schedule', ed ? edPlan(r) : f.plan?.length ? ul(f.plan) : none(), '', 'plan')}
-    ${f.photos ? (photoGrid(r, c) ? sec(`Photos, ${f.photos}`, html`${photoList(r).length ? html`<p class="muted">${clientIds(photoList(r), Array.isArray(f.clientPick) ? f.clientPick : null).length} of ${CLIENT_PHOTOS} chosen for the report (exactly ${CLIENT_PHOTOS}, 3 by 4 on page 2); every photo stays on the Dashboard and in Drive.${pickOk(r) ? ' Change them until the report is approved.' : ''}</p>` : ''}${photoGrid(r, c, { pick: pickOk(r), edit: inReview && r.source === 'field' && r.field?.pdf ? { draft: draftOf(r.id) } : null })}`, '', 'photos') : html`<p class="muted" id="sec-photos">${f.photos} photo${f.photos === 1 ? '' : 's'} in the PDF.</p>`) : ''}
+    ${ed && !photoList(r).length && r.field?.pdf ? sec('Photos', html`${photoGrid(r, c, { edit: { draft: draftOf(r.id) } })}${crewPicker(r, c)}`, '', 'photos') : ''}
+    ${f.photos ? (photoGrid(r, c) ? sec(`Photos, ${f.photos}`, html`${photoList(r).length ? html`<p class="muted">${clientIds(photoList(r), Array.isArray(f.clientPick) ? f.clientPick : null).length} of ${CLIENT_PHOTOS} chosen for the report (exactly ${CLIENT_PHOTOS}, 3 by 4 on page 2); every photo stays on the Dashboard and in Drive.${pickOk(r) ? ' Change them until the report is approved.' : ''}</p>` : ''}${photoGrid(r, c, { pick: pickOk(r), edit: inReview && r.source === 'field' && r.field?.pdf ? { draft: draftOf(r.id) } : null })}${inReview && r.source === 'field' && r.field?.pdf ? crewPicker(r, c) : ''}`, '', 'photos') : html`<p class="muted" id="sec-photos">${f.photos} photo${f.photos === 1 ? '' : 's'} in the PDF.</p>`) : ''}
     ${r.source === 'field' && !inReview ? replyBox(r, c) : ''}
   </div>`;
+}
+
+/**
+ * v1.98.0 (owner, 6 Dec): "Add pictures from other crews": the crews' photos (Photos from crews) of this project on the
+ * report's day, or another day chosen; a tap adds one to the report like a gallery picture (rejected ones are left out).
+ */
+const dayOf = t => { const d = new Date(t || 0); return Number.isNaN(+d) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function crewPicker(r, c) {
+  if (crewPick !== r.id) return '';
+  const day = crewDay || r.date, d = draftOf(r.id), taken = new Set(d.added.map(p => p.from).filter(Boolean));
+  const shots = (c.ws.workShots || []).filter(x => x.status !== 'rejected' && dayOf(x.at) === day && (x.photos || []).length);
+  return html`<div class="box pad ph-crew"><div class="toolbar"><b>Pictures from other crews</b>
+      <label class="small">Day <input type="date" data-chg="phCrewDay" value="${day}" aria-label="Day of the crews' photos"></label>
+      ${day !== r.date ? html`<button type="button" class="link" data-act="phCrewToday">Report day</button>` : ''}<span class="grow"></span>
+      <button type="button" class="btn small" data-act="phCrewOpen" data-id="${r.id}">Close</button></div>
+    ${shots.length ? html`<div class="ph-grid">${shots.flatMap(x => x.photos.map((u, i) => { const has = taken.has(`${x.id}#${i}`);
+      return html`<figure class="ph"><img src="${u}" alt="${x.taskName || 'Crew photo'}"><figcaption>${clock(x.at)} · ${x.byName || ''}${x.taskName ? ` · ${x.taskName}` : ''}
+        <button type="button" class="btn small ${has ? '' : 'primary'}" data-act="phCrewTake" data-id="${r.id}" data-s="${x.id}" data-i="${i}" ${has ? 'disabled' : ''}>${has ? '✓ Added' : '+ Add'}</button></figcaption></figure>`; }))}</div>`
+      : html`<p class="muted">No photos from crews on ${fmtDate(day)}. Choose another day.</p>`}</div>`;
 }
 
 /** The office comments pinned to a section, shown beside its heading. */
@@ -701,8 +723,9 @@ function editLogList(r) {
 
 /** v1.96.0 (owner, 2 Dec): a report with edits not approved yet: a warning before leaving it (another page, Later, closing). */
 let dirtyId = null;
+let crewPick = null, crewDay = '';   // v1.98.0: the report whose "pictures from other crews" list is open, and the day it shows
 const askLeave = () => !dirtyId || confirm('Your changes to this report are not saved. They are saved when you approve it. Leave without saving?');
-const leftReport = () => { dirtyId = null; };
+const leftReport = () => { if (reviewing) dropMore(reviewing); dirtyId = null; };   // v1.98.0: and the lines added with + Add
 if (typeof document !== 'undefined') {
   document.addEventListener('input', e => { if (e.target.closest?.('form[data-form="report"] [data-fx], form[data-form="report"] .rep-doc input, form[data-form="report"] .rep-doc select')) dirtyId = reviewing || dirtyId; }, true);
   document.addEventListener('change', e => { if (e.target.closest?.('form[data-form="report"] .rep-doc')) dirtyId = reviewing || dirtyId; }, true);
@@ -768,10 +791,10 @@ function pdfCard(r, c) {
       const drive = `https://drive.google.com/file/d/${x.pdfId}/preview`;
       const ov = pv ? null : officePdfOf(c, r);
       if (ov) return html`<p class="chip info">Office version ${ov.v}${ov.busy ? ' · making the PDF…' : ov.failed ? ': the PDF could not be made here, Drive shows the site’s PDF' : ', with the office’s changes'}.</p>
-        <div class="rv-pdf rv-pdf-slot" data-pdf="${ov.url ? `${ov.url}#view=FitV` : drive}" data-title="Office version ${ov.v} of ${fmtDate(r.date)}"></div>`;
+        ${pdfBar()}<div class="rv-pdf rv-pdf-slot" data-pdf="${ov.url ? `${ov.url}#view=FitV` : drive}" data-title="Office version ${ov.v} of ${fmtDate(r.date)}"></div>`;
       return pv ? html`<p class="chip info">Preview with your photo changes${pv.busy || pv.want !== pv.key ? ' · updating…' : ''}. Not saved yet: Approve saves them as a new office version.</p>
-        <div class="rv-pdf rv-pdf-slot" data-pdf="${pv.url ? `${pv.url}#page=2&view=FitV` : drive}" data-title="Preview of ${fmtDate(r.date)} with your changes"></div>`
-      : html`<div class="rv-pdf rv-pdf-slot" data-pdf="${drive}" data-title="Field Report PDF of ${fmtDate(r.date)}"></div>
+        ${pdfBar()}<div class="rv-pdf rv-pdf-slot" data-pdf="${pv.url ? `${pv.url}#page=2&view=FitV` : drive}" data-title="Preview of ${fmtDate(r.date)} with your changes"></div>`
+      : html`${pdfBar()}<div class="rv-pdf rv-pdf-slot" data-pdf="${drive}" data-title="Field Report PDF of ${fmtDate(r.date)}"></div>
     <p class="muted">Shown through Google Drive: you need to be signed in to Google with access to the file.</p>`; })()}
     ${olderList(r, c)}${versionList(r)}
   </section>`;
@@ -981,6 +1004,7 @@ export const changes = {
   ...spotChanges,
   ...photoChanges,   // v0.55.0
   withAtt(el) { withAtt = el.checked; },
+  phCrewDay(el) { crewDay = el.value || ''; },   // v1.98.0
   spotTone(el) { spot.tone = el.value; },
   spotAbout(el) { spot.about = el.value; },
   /** Year, month or week of the reports listed. A wider choice clears the narrower ones under it. */
@@ -1046,6 +1070,19 @@ export const actions = {
   },
   frClient(el, c) { const r = c.ws.reports.find(x => x.id === el.dataset.id); if (r && !isSiteUser(c)) frPdf(c, r, true, +el.dataset.v || 0); },
   ...photoActions,
+  ...pdfActions,   // v1.98.0: Previous, Next, Full screen
+  // v1.98.0 (owner, 6 Dec): + Add on every section, the Add crew tab, pictures from other crews; each marks the report changed
+  ...Object.fromEntries(Object.entries(fxActions).map(([k, fn]) => [k, el => { fn(el); if (k !== 'fxCrewTab') dirtyId = reviewing || dirtyId; }])),
+  phCrewOpen(el) { crewPick = crewPick === el.dataset.id ? null : el.dataset.id; crewDay = ''; },
+  phCrewToday() { crewDay = ''; },
+  phCrewTake(el, c) {
+    const shot = (c.ws.workShots || []).find(x => x.id === el.dataset.s), data = shot?.photos?.[+el.dataset.i];
+    if (!shot || !/^data:image\//.test(data || '')) return;
+    const d = draftOf(el.dataset.id), from = `${shot.id}#${el.dataset.i}`;
+    if (d.added.some(p => p.from === from)) return;
+    d.added.push({ id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, data, cap: [shot.taskName, shot.note].filter(Boolean).join(': ').slice(0, 80), at: clock(shot.at), from, crew: shot.byName || '' });
+    dirtyId = reviewing || dirtyId;
+  },
   /** v0.55.0: correct an approved site report: it goes back to To approve; the old approval stays with the old version. */
   officeCorrect(el, c) {
     const r = c.ws.reports.find(x => x.id === el.dataset.id);

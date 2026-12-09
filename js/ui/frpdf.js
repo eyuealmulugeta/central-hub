@@ -16,6 +16,23 @@ const GAL_CAP = /^From gallery: |\s*·\s*From gallery$/i;
 export const plainCap = cap => String(cap || '').replace(GAL_CAP, '');
 import { tell } from '../core/image.js';
 
+/** v1.98.0 (owner, 6 Dec): a photo's time in the PDF caption as the site's ("14:05"); office pictures kept a full date-time. */
+export const capTime = t => { const s = String(t || ''); if (!/T\d\d:\d\d/.test(s)) return s; const d = new Date(s); return Number.isNaN(+d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/**
+ * v1.98.0 (owner, 6 Dec: "the final PDF is not generated"): the photos in the PDF. The site's 12 chosen for the report, then
+ * every picture the office added (gallery or crews), so the approved PDF shows what the preview showed. An office version
+ * is never stopped by the 12-photo rule: a removed chosen photo is filled from the site's others. null = the site still
+ * has to choose its 12 (a report not corrected by the office).
+ */
+export function pdfPhotoIds(all = [], pick = null, office = false) {
+  const site = all.filter(p => !p.gallery), added = all.filter(p => p.gallery).map(p => p.id);
+  const okPick = Array.isArray(pick) ? pick.filter(id => site.some(p => p.id === id)) : null;
+  let ids = clientIds(site, okPick && okPick.length ? okPick : Array.isArray(pick) && !office ? pick : null);
+  if (office && ids.length < CLIENT_PHOTOS) ids = [...ids, ...site.map(p => p.id).filter(id => !ids.includes(id))].slice(0, CLIENT_PHOTOS);
+  if (!office && ids.length !== CLIENT_PHOTOS && site.length >= CLIENT_PHOTOS) return null;
+  return [...ids, ...added.filter(id => !ids.includes(id))];
+}
+
 /** The saved Field Report record of a report: { full: { r, project, profile, sig, signedAt }, pdf, version, ... } or null. */
 export const savedReport = (c, r) => store.getDoc(`projects/${c.project.id}/fieldReports/${r.date}`).catch(() => null);
 
@@ -71,13 +88,13 @@ export async function reportBlob(c, r, rec) {
     const photos = [];
     // v1.59.0 (owner, 12 Nov): the client copy has only the 12 photos for the client (the PE or GM may have changed them)
     // v1.62.0 (owner, 15 Nov): one report for everyone: always the 12 chosen photos; the rest on the Dashboard and in Drive
-    const all = rec.full.r.photos || [], ids = clientIds(all, Array.isArray(r.field?.clientPick) ? r.field.clientPick : null);
-    if (ids.length !== CLIENT_PHOTOS && all.length >= CLIENT_PHOTOS) return { short: ids.length || -1 };
+    const all = rec.full.r.photos || [], ids = pdfPhotoIds(all, Array.isArray(r.field?.clientPick) ? r.field.clientPick : null, !!rec.office);   // v1.98.0
+    if (!ids) return { short: clientIds(all, Array.isArray(r.field?.clientPick) ? r.field.clientPick : null).length || -1 };
     for (const ph of all.filter(p => ids.includes(p.id))) {
       const b64 = await picOf(code, rec.pdf, ph.id);
       if (!b64) continue;
       const data = `data:image/jpeg;base64,${b64}`;
-      photos.push({ data, ...(await sizeOf(data)), at: ph.at || '', cap: plainCap(photoCaption(ph, rec.full.r.items)), gal: !!ph.gallery || GAL_CAP.test(String(ph.caption || '')) });
+      photos.push({ data, ...(await sizeOf(data)), at: capTime(ph.at), cap: plainCap(photoCaption(ph, rec.full.r.items)), gal: !!ph.gallery || GAL_CAP.test(String(ph.caption || '')) });
     }
     const w = weatherFile(weatherTerm(rec.full.r.start?.cond));
     const [logo, weather] = await Promise.all([asDataUrl('assets/fr/icon-192.png'), w ? asDataUrl(`assets/fr/weather/${w}.png`) : '']);
@@ -129,14 +146,14 @@ export async function frPreview(c, r, draft, officeFull) {
   if (!rec?.full?.r) return '';
   const full = officeFull(rec.full, { draft, at: new Date().toISOString() });
   const code = full.project?.code || c.project.fieldCode || '';
-  const all = full.r.photos || [], pick = Array.isArray(r.field?.clientPick) ? r.field.clientPick.filter(id => all.some(p => p.id === id)) : null;
-  const ids = [...clientIds(all, pick && pick.length ? pick : null), ...draft.added.map(p => p.id)].filter((x, i, a) => a.indexOf(x) === i);
+  // v1.98.0: the same photos as the approved PDF will have (pdfPhotoIds)
+  const all = full.r.photos || [], ids = pdfPhotoIds(all, Array.isArray(r.field?.clientPick) ? r.field.clientPick : null, true);
   const added = new Map(draft.added.map(p => [p.id, p.data]));
   const photos = [];
   for (const ph of all.filter(p => ids.includes(p.id))) {
     const data = added.get(ph.id) || (await picOf(code, rec.pdf, ph.id).then(b => (b ? `data:image/jpeg;base64,${b}` : '')));
     if (!data) continue;
-    photos.push({ data, ...(await sizeOf(data)), at: ph.at || '', cap: plainCap(photoCaption(ph, full.r.items)), gal: !!ph.gallery || GAL_CAP.test(String(ph.caption || '')) });
+    photos.push({ data, ...(await sizeOf(data)), at: capTime(ph.at), cap: plainCap(photoCaption(ph, full.r.items)), gal: !!ph.gallery || GAL_CAP.test(String(ph.caption || '')) });
   }
   const w = weatherFile(weatherTerm(full.r.start?.cond));
   const [logo, weather] = await Promise.all([asDataUrl('assets/fr/icon-192.png'), w ? asDataUrl(`assets/fr/weather/${w}.png`) : '']);

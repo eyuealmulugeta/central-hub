@@ -69,6 +69,7 @@ const label = p => [p.time, p.zone, p.task, p.caption].filter(Boolean).join(' ·
  */
 export function photoGrid(r, c, { perPage = 0, cls = '', pick = false, edit = null } = {}) {
   const list = photoList(r), proj = c.project?.fieldCode || '', pdf = r?.field?.pdf || '';
+  if (edit && !list.length && proj && pdf) return editGrid(r, list, edit.draft, `${proj}|${pdf}|`, () => '');   // v1.98.0: a report with no photos can get some too
   if (!list.length || !proj || !pdf) return '';
   // v1.59.0 (owner, 12 Nov): with more than 12 photos, the 12 for the client are marked; the PE or GM changes them until approval
   const many = list.length > 0,   // v1.60.0: always (exactly 12)
@@ -91,12 +92,15 @@ function editGrid(r, list, d, key, tag) {
       <input class="ph-cap" data-chg="phCap" data-id="${r.id}" data-p="${p.id}" value="${d.cap[p.id] ?? (p.caption || '')}" placeholder="Caption" aria-label="Caption" ${gone ? 'disabled' : ''}>
       <figcaption><label class="check"><input type="checkbox" data-chg="phDrop" data-id="${r.id}" data-p="${p.id}" ${gone ? 'checked' : ''}> Remove</label> ${gone ? '' : tag(p)} <span>${meta(p)}</span></figcaption></figure>`;
   };
+  // v1.98.0 (owner, 6 Dec): an added picture shows its time like the site's (never a file name), and who took it when it came from a crew
   const added = p => html`<figure class="ph ph-edit"><img src="${p.data}" alt="Added picture">
       <input class="ph-cap" data-chg="phAddCap" data-id="${r.id}" data-p="${p.id}" value="${p.cap}" placeholder="Caption" aria-label="Caption">
-      <figcaption><label class="check"><input type="checkbox" data-chg="phAddDrop" data-id="${r.id}" data-p="${p.id}"> Remove</label></figcaption></figure>`;
+      <figcaption><label class="check"><input type="checkbox" data-chg="phAddDrop" data-id="${r.id}" data-p="${p.id}"> Remove</label> <span>${[p.at, p.crew ? `From ${p.crew}` : ''].filter(Boolean).join(' · ')}</span></figcaption></figure>`;
   return html`<div class="ph-grid ph-editing">${list.map(fig)}${d.added.map(added)}
+    ${d.adding ? html`<div class="ph ph-add ph-busy"><span>Adding ${d.adding} picture${d.adding === 1 ? '' : 's'}…</span></div>` : ''}
     <label class="ph ph-add" title="Pictures added here go into the report's PDF as a new office version"><span>+ Add picture from gallery</span>
-      <input type="file" accept="image/*" multiple hidden data-chg="phAdd" data-id="${r.id}"></label></div>`;
+      <input type="file" accept="image/*" multiple hidden data-chg="phAdd" data-id="${r.id}"></label>
+    <button type="button" class="ph ph-add" data-act="phCrewOpen" data-id="${r.id}" title="Photos from crews of this project (Daily report, Photos from crews)"><span>+ Add pictures from other crews</span></button></div>`;
 }
 
 /** A drawn sample for the local demo (no Drive there). */

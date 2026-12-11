@@ -12,7 +12,7 @@ export const LINK_DAYS = { one: 7, crew: 3 };
 export const TRADES = ['Foreman', 'Welder', 'Steel/prefab erector', 'Electrician', 'Plumber', 'Helper/general labourer', 'Crane operator', 'Painter', 'Carpenter', 'Rigger', 'Mason', 'Cladding installer'];
 /** The fields a form may hold. Must match crewFormOk() in firestore.rules. */
 export const FORM_FIELDS = ['id', 'link', 'doc', 'name', 'gender', 'birthday', 'nationality', 'phone', 'address', 'emergency', 'emergencyPhone', 'trade',
-  'idNumber', 'fin', 'passportNumber', 'passportExpiry', 'idExpiry', 'certificate', 'photo', 'idFront', 'idBack', 'passportImage', 'at', 'status'];
+  'idNumber', 'fin', 'passportNumber', 'passportExpiry', 'idExpiry', 'certificate', 'photo', 'idFront', 'idBack', 'passportImage', 'at', 'status', 'lang', 'consent'];   // v1.104.0: lang, consent
 export const IMAGES = ['photo', 'idFront', 'idBack', 'passportImage'];
 /** Largest picture kept in a form, in characters of its data URL (about 190 KB). Must match firestore.rules. */
 export const MAX_IMAGE_CHARS = 260000;
@@ -239,8 +239,9 @@ export function formMissing(f) {
 }
 
 /** The form as it is sent: only the known fields, trimmed. */
-export function formRecord(f, { id, link, at = new Date().toISOString() }) {
-  const out = { id, link, at, status: 'new', doc: docOf(f) };   // v1.15.0: the document asked for
+export function formRecord(f, { id, link, lang = 'en', at = new Date().toISOString() }) {
+  // v1.15.0: the document asked for; v1.104.0 (owner, 11 Dec): the language the form was filled in, and the consent ticked
+  const out = { id, link, at, status: 'new', doc: docOf(f), lang: ['en', 'am', 'fr'].includes(lang) ? lang : 'en', consent: true };
   for (const k of FORM_FIELDS) if (!(k in out) && f[k] != null && f[k] !== '') out[k] = typeof f[k] === 'string' ? f[k].trim().slice(0, IMAGES.includes(k) ? MAX_IMAGE_CHARS : 300) : f[k];
   return out;
 }
@@ -307,3 +308,5 @@ export function crewPool(staff, projects = []) {
  * the world by name. The nationality is kept as people write it when known (Kenyan), else as the country's name.
  */
 export const NATIONALITIES = [['Ethiopian', 'Ethiopia'], ...countryList().filter(([two]) => two !== 'ET').map(([two, name]) => [natOf(COUNTRY_CODES.find(([c]) => c === two)[1]) || name, name])];
+/** v1.104.0: the two-letter country code of each line of NATIONALITIES, so the form can show it in Amharic or French. */
+export const NAT_TWO = ['ET', ...countryList().filter(([two]) => two !== 'ET').map(([two]) => two)];

@@ -24,6 +24,10 @@
     header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--brand); color: #f3efe6; }
     header img { width: 40px; height: 40px; border-radius: 10px; }
     header b { display: block; font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }
+    /* v1.104.0: English, Amharic, French */
+    .langs { display: flex; gap: 4px; }
+    .langs button { padding: 6px 10px; border-radius: 999px; border: 1px solid #3c5a63; background: transparent; color: #f3efe6; font: inherit; font-size: 13px; cursor: pointer; }
+    .langs button.on { background: #e6ad45; color: var(--brand); border-color: #e6ad45; font-weight: 700; }
     header span { font-size: 12px; color: #e6ad45; letter-spacing: .08em; text-transform: uppercase; }
     main { max-width: 920px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
     .card { background: var(--surface); border-radius: 14px; padding: 18px; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
@@ -72,7 +76,7 @@
   </style>
 </head>
 <body>
-  <header><img src="assets/logo.png" alt=""><div><b id="from">Amistad Prefab</b><span>Crew form</span></div></header>
+  <header><img src="assets/logo.png" alt=""><div style="flex:1"><b id="from">Amistad Prefab</b><span id="kind">Crew form</span></div><div class="langs" id="langs" aria-label="Language"></div></header>
   <main id="app"><div class="card"><p class="muted">Opening the form…</p></div></main>
   <footer class="muted">Your details go only to the office of Amistad Prefab, for your employment records. The pictures are read on this phone; nothing is sent until you press Send.</footer>
   <script type="module" src="js/crewpage.js"></script>

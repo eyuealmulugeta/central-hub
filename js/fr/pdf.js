@@ -14,12 +14,14 @@ import { topBoxes, manpowerRows, equipmentRows, sectionsOf } from './model/pdfpl
 import { approvedWhen, ampm, weatherFile, fitLine, photoCaption } from './pdfbits.js';   // 3.18.0
 export { approvedWhen, ampm, weatherFile, fitLine, photoCaption };
 
-export const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+// 3.25.0 (audit X-H2): the libraries are kept in the app itself (js/vendor/, the same files cdnjs served, same hashes),
+// so making and showing a PDF never depends on an outside site. Central Hub's js/fr/ copy gets them via tools/sync-fr-pdf.mjs.
+export const JSPDF_URL = new URL('./vendor/jspdf-2.5.1/jspdf.umd.min.js', import.meta.url).href;
 
 /** 2.94.0 (owner R5): the PDF drawn inside the app (view only: no file, no share, no download). pdf.js, version 3.11.174;
  *  its worker runs on the page (loaded first), so no cross-site worker is needed. */
-export const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-/** 3.5.0 (S2): each library from cdnjs is checked against its hash; a changed file is refused. */
+export const PDFJS_URL = new URL('./vendor/pdfjs-3.11.174/pdf.min.js', import.meta.url).href;
+/** 3.5.0 (S2): each library is checked against its hash; a changed file is refused. */
 export const SRI = {
   [JSPDF_URL]: 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk',
   [PDFJS_URL]: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e',

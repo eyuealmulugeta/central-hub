@@ -10,7 +10,7 @@ import { pageHtml } from '../sync/mail.js';
 import { openMail, emailIn } from './maildialog.js';
 import { randomKey, sha256, toChunks, requestState, signLink, STATE_LABEL, MAX_FILE_BYTES } from '../engine/sign.js';
 
-const PDF_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+const PDF_LIB = new URL('../vendor/pdf-lib-1.17.1/pdf-lib.min.js', import.meta.url).href;   // v1.100.0: kept in the app (same file as cdnjs)
 const VALID_DAYS = 30;
 const STATE_CLS = { waiting: 'warn', completed: 'ok', expired: 'high', cancelled: '' };
 

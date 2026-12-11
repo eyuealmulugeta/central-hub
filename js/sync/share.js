@@ -6,8 +6,8 @@
 // the chat apps are opened, to attach it by hand.
 //
 // The PDF is made in the browser from the page's own printable sheet (the `.paper` element), so it needs no
-// server and no Apps Script. The tools that do it are loaded once, on first use, from cdnjs, pinned to one
-// version each and checked against their published integrity hashes.
+// server and no Apps Script. The tools that do it are loaded once, on first use, from the app's own folders (v1.100.0,
+// the same files cdnjs served), pinned to one version each and checked against their published integrity hashes.
 
 import { PAPER_CSS } from './mail.js';
 import { loadWatermark, stamp } from './watermark.js';
@@ -18,12 +18,12 @@ import { loadWatermark, stamp } from './watermark.js';
 // is laid out avoids that.)
 const LIBS = {
   html2canvas: {
-    url: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    url: new URL('../vendor/html2canvas-1.4.1/html2canvas.min.js', import.meta.url).href,
     integrity: 'sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H',
     ready: () => globalThis.html2canvas,
   },
   jspdf: {
-    url: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+    url: new URL('../fr/vendor/jspdf-2.5.1/jspdf.umd.min.js', import.meta.url).href,
     integrity: 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk',
     ready: () => globalThis.jspdf?.jsPDF,
   },

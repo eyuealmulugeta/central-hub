@@ -7,8 +7,9 @@ import { sha256, MAX_IMAGE_CHARS } from './engine/sign.js';
 import { pad } from './signpad.js';
 
 const FIREBASE = '10.12.2';
-const PDF_JS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-const PDF_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+// v1.100.0 (audit X-H2): kept in the app (the same files cdnjs served, same hashes), shared with the report PDF code
+const PDF_JS = new URL('./fr/vendor/pdfjs-3.11.174/pdf.min.js', import.meta.url).href;
+const PDF_WORKER = new URL('./fr/vendor/pdfjs-3.11.174/pdf.worker.min.js', import.meta.url).href;
 const BASE = 'company/main';
 
 const params = new URLSearchParams(location.search);

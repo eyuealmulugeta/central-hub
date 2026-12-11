@@ -2,7 +2,7 @@
 // file fetched is kept; offline, the last copy kept is used. Only this site's own files and the
 // Firebase scripts are kept. Data never goes through here: Firestore keeps its own offline copy.
 
-const CACHE = 'central-hub-shell-v258';
+const CACHE = 'central-hub-shell-v261';
 const FIRST = ['./', 'index.html', 'css/app.css', 'js/theme.js', 'assets/logo.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', event => {
@@ -22,9 +22,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   const own = url.origin === location.origin;
   const firebaseScript = url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
-  // the PDF tools (see js/sync/share.js), kept after first use so sharing works offline too
-  const pdfTool = url.hostname === 'cdnjs.cloudflare.com' && ['/ajax/libs/html2canvas/', '/ajax/libs/jspdf/'].some(path => url.pathname.startsWith(path));
-  if (!own && !firebaseScript && !pdfTool) return;   // sign-in and database traffic goes straight through
+  // v1.100.0: the PDF tools are the app's own files now (js/vendor/, js/fr/vendor/), kept after first use like the rest
+  if (!own && !firebaseScript) return;   // sign-in and database traffic goes straight through
   // v0.38.1: the app's own files always asked of the server (a quick "not changed" when nothing is new), never the
   // browser's own 10-minute copy, which kept an update from taking and asked again and again
   const ask = own && request.mode !== 'navigate' ? new Request(request, { cache: 'no-cache' }) : request;

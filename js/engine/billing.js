@@ -22,7 +22,9 @@ export function billingOf(project) {
   return b;
 }
 
-const round2 = v => Math.round(v * 100) / 100;
+// v1.101.0 (audit CH-B2): money to the cent, half away from zero, without the float slip (1.005 -> 1.01, not 1.00).
+// Every invoice line, VAT, retention and total is rounded, so the printed lines add up to the printed total.
+export const round2 = v => { const n = +v || 0; return Math.sign(n) * Math.round(Math.abs(n) * 100 + 1e-7) / 100; };
 
 /** Where the project stands against its billing terms. Every existing invoice counts, drafts included. */
 export function billingState({ project, ws, sched }) {
@@ -59,7 +61,7 @@ export function billingState({ project, ws, sched }) {
 
 /** Lines for the next invoice under the project's billing method, or the reason there are none. */
 export function invoiceLines({ project, ws, sched, bill, today }) {
-  const once = (description, amount, extra = {}) => ({ description, qty: 1, unit: 'sum', rate: amount, amount, ...extra });
+  const once = (description, amount, extra = {}) => ({ description, qty: 1, unit: 'sum', rate: round2(amount), amount: round2(amount), ...extra });
   switch (bill.method) {
     case 'milestone_pct':
     case 'milestone_fixed': {
@@ -88,7 +90,7 @@ export function invoiceLines({ project, ws, sched, bill, today }) {
       const lines = ws.measure
         .map(m => ({ m, qty: round2((m.doneQty || 0) - (bill.measuredBilled[m.id] || 0)) }))
         .filter(x => x.qty > 0)
-        .map(({ m, qty }) => ({ description: m.description, qty, unit: m.unit, rate: m.rate, amount: qty * m.rate, measureId: m.id }));
+        .map(({ m, qty }) => ({ description: m.description, qty, unit: m.unit, rate: m.rate, amount: round2(qty * m.rate), measureId: m.id }));
       return lines.length ? { lines } : { lines: [], why: 'No measured quantity is waiting to be invoiced. Update "Measured to date" under Billing terms.' };
     }
     case 'daily': {
@@ -109,10 +111,10 @@ export function invoiceLines({ project, ws, sched, bill, today }) {
       const lines = [];
       for (const [trade, t] of byTrade) {
         const rate = ws.billRates[trade] || 0;
-        lines.push({ description: `${trade}, normal days`, qty: t.days, unit: 'day', rate, amount: t.days * rate });
+        lines.push({ description: `${trade}, normal days`, qty: t.days, unit: 'day', rate, amount: round2(t.days * rate) });
         if (t.ot > 0) {
-          const hourly = rate / bill.hoursPerDay * bill.otMultiplier;
-          lines.push({ description: `${trade}, overtime at ${bill.otMultiplier}×`, qty: t.ot, unit: 'h', rate: hourly, amount: t.ot * hourly });
+          const hourly = round2(rate / bill.hoursPerDay * bill.otMultiplier);   // v1.101.0: the printed hourly rate is the one used
+          lines.push({ description: `${trade}, overtime at ${bill.otMultiplier}×`, qty: t.ot, unit: 'h', rate: hourly, amount: round2(t.ot * hourly) });
         }
       }
       return { lines, period: { from: reports[0].date, to: reports.at(-1).date } };
@@ -124,10 +126,11 @@ export function invoiceLines({ project, ws, sched, bill, today }) {
 
 /** subtotal -> + VAT -> total -> less retention (held on the subtotal) -> amount due */
 export function docTotals(lines, vatPct = 0, retentionPct = 0) {
-  const subtotal = sum(lines, l => l.amount);
-  const vat = subtotal * vatPct / 100;
-  const retention = subtotal * retentionPct / 100;
-  return { subtotal, vat, total: subtotal + vat, retention, amountDue: subtotal + vat - retention };
+  const subtotal = round2(sum(lines, l => round2(l.amount)));   // v1.101.0: each line to the cent first (older lines too)
+  const vat = round2(subtotal * vatPct / 100);
+  const retention = round2(subtotal * retentionPct / 100);
+  const total = round2(subtotal + vat);
+  return { subtotal, vat, total, retention, amountDue: round2(total - retention) };
 }
 
 const PREFIX = { invoice: 'INV', quote: 'QUO', po: 'PO', report: 'RPT' };
@@ -156,13 +159,13 @@ export function quoteLines(boq) {
   const f = sellFactor(boq);
   return boq.rows.map(r => ({
     group: r.assemblyName, description: `${r.element}, ${r.name}`, qty: r.qty, unit: r.unit,
-    rate: r.qty ? r.amount * f / r.qty : 0, amount: r.amount * f,
+    rate: r.qty ? round2(r.amount * f / r.qty) : 0, amount: round2(r.amount * f),
   }));
 }
 
 /** Purchase order lines from procurement rows (at cost, no markup). */
 export const poLines = rows => rows.map(r => ({
-  description: r.name, qty: round2(r.qty), unit: r.unit, rate: r.rate, amount: round2(r.qty) * r.rate, materialId: r.materialId,
+  description: r.name, qty: round2(r.qty), unit: r.unit, rate: r.rate, amount: round2(round2(r.qty) * r.rate), materialId: r.materialId,
 }));
 
 /** Admeasurement items from the estimate, at selling rates. */

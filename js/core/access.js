@@ -110,7 +110,7 @@ const MEET_SECTIONS = ['slots', 'bookings', 'meetings'];
 
 /** Which company-wide sections a person loads. */
 export function companySections(role, pages) {
-  if (role === 'owner') return ['shipments', 'sales', 'products', 'partners', 'deals', 'contracts', 'contacts', 'staff', 'letters', 'payroll', 'owners', 'logsheet', 'seals', 'sealLog', 'messages', 'evaluations', 'spotlight', 'officeAttendance', 'officeStaff', 'crewlinks', 'crewforms', ...SIGN_SECTIONS, ...MEET_SECTIONS];
+  if (role === 'owner') return ['shipments', 'sales', 'products', 'partners', 'deals', 'contracts', 'contacts', 'staff', 'letters', 'payroll', 'owners', 'logsheet', 'seals', 'sealLog', 'messages', 'evaluations', 'spotlight', 'officeAttendance', 'officeStaff', 'crewlinks', 'crewforms', 'clientlinks', 'clientforms', ...SIGN_SECTIONS, ...MEET_SECTIONS];
   if (role !== 'office' && role !== 'site') return ['messages'];
   return [
     'messages', ...(role === 'office' ? ['seals'] : []),   // v0.53.0: Office adds the company stamp to what it prints

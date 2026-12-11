@@ -2,6 +2,7 @@
 // project (progress, spent against budget, health, one line), then "Needs you" most urgent first, "This week" and
 // "Waiting on others". Each person sees only what their role may open; Site users never see money.
 
+import { pendingForms } from './clientinfo.js';   // v1.99.0
 import { store } from '../core/store.js';
 import { onlineNow, day as signDay } from '../engine/signlog.js';   // v0.98.0
 import { filtered, actionWord } from '../engine/activity.js';   // v0.99.0
@@ -329,7 +330,7 @@ export function render(c) {
   const summaries = c.summaries || [];
   const meetings = [...(c.company.meetings || []).filter(m => !me() || m.by === me() || (m.invitees || []).some(i => i.email === me())), ...(c.company.bookings || [])];
   const others = summaries.filter(s => s.project.id !== c.project.id);
-  const needs = needsYou({ project: c.project, flags: c.flags, requests: withDecided(c.ws.requests || []), others, approver: c.role !== 'site', decider: mayDecideHere(), gm: isGM({ role: c.role, ranks: store.ranks }), level: levelOf({ role: c.role, ranks: store.ranks }), me: store.user?.email || '', settings: c.global, meetings, today: c.today, weekly: c.role !== 'site' && weeklyDue(c.ws, c.today), autoDrafts: store.canApprove ? (c.ws.docs || []).filter(d => d.type === 'report' && d.auto && d.status === 'draft') : [], bills: (c.ws.bills || []).map(b => ({ supplier: b.supplier, status: billStatus(b, c.today) })), trades: c.role === 'site' ? [] : tradeWarnings(tradeLines(c.project, tradeActuals(c.ws, c.project, c.company.staff))) })
+  const needs = needsYou({ project: c.project, flags: c.flags, requests: withDecided(c.ws.requests || []), others, approver: c.role !== 'site', decider: mayDecideHere(), gm: isGM({ role: c.role, ranks: store.ranks }), level: levelOf({ role: c.role, ranks: store.ranks }), me: store.user?.email || '', settings: c.global, meetings, today: c.today, weekly: c.role !== 'site' && weeklyDue(c.ws, c.today), autoDrafts: store.canApprove ? (c.ws.docs || []).filter(d => d.type === 'report' && d.auto && d.status === 'draft') : [], bills: (c.ws.bills || []).map(b => ({ supplier: b.supplier, status: billStatus(b, c.today) })), trades: c.role === 'site' ? [] : tradeWarnings(tradeLines(c.project, tradeActuals(c.ws, c.project, c.company.staff))), clientForms: store.isAdmin ? pendingForms(c.company, c.project.id) : [] })
     .filter(n => n.projectId === c.project.id);
   // v1.28.0 (owner, 8 Nov): a notice taken away with × (or all with Clear) stays away for this person
   const gone = new Set(prefs.get(NEEDS_GONE) || []);
@@ -403,7 +404,8 @@ export function render(c) {
     ${signStrip(c)}
     ${outBox(c.project.id)}
     ${feedBox(c.project.id)}
-    ${rows.map((r, i) => html`<section class="xrow ${i === 0 && r.length === 2 ? 'wide' : ''} n${r.length}">${r.map(k => BOX[k]())}</section>`)}`;
+    ${rows.map((r, i) => html`<section class="xrow ${i === 0 && r.length === 2 ? 'wide' : ''} n${r.length}">${r.map(k => BOX[k]())}</section>`)}
+`;
 }
 
 /**

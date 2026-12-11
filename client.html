@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://firebasestorage.googleapis.com https://www.gstatic.com; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Client information · Amistad Prefab</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <style>
+    :root { --bg: #f4f5f7; --surface: #fff; --ink: #1f2328; --muted: #5f6672; --line: #dfe2e7; --brand: #0a3440; --gold: #b47d14; --ok: #1a7f4b; --bad: #b3261e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Ethiopic', 'Nyala', sans-serif; }
+    header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--brand); color: #f3efe6; }
+    header img { width: 44px; height: 44px; border-radius: 10px; }
+    header b { display: block; font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }
+    header small { display: block; font-size: 12px; color: #e6ad45; }
+    header .grow { flex: 1; }
+    .langs { display: flex; gap: 4px; }
+    .langs button { padding: 6px 10px; border-radius: 999px; border: 1px solid #3c5a63; background: transparent; color: #f3efe6; font: inherit; font-size: 13px; cursor: pointer; }
+    .langs button.on { background: #e6ad45; color: var(--brand); border-color: #e6ad45; font-weight: 700; }
+    main { max-width: 760px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .card { background: var(--surface); border-radius: 14px; padding: 16px; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+    h1 { margin: 0 0 4px; font-size: 22px; } h2 { margin: 0 0 10px; font-size: 17px; color: var(--brand); }
+    p { margin: 0 0 10px; } .muted { color: var(--muted); font-size: 14px; } .bad { color: var(--bad); font-weight: 600; } .ok { color: var(--ok); font-weight: 600; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 0 14px; } @media (min-width: 640px) { .grid { grid-template-columns: 1fr 1fr; } .grid .wide { grid-column: 1 / -1; } }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+    label em { color: var(--bad); font-style: normal; }
+    input[type=text], input[type=email], input[type=tel], textarea { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-weight: 400; background: #fff; }
+    input:focus, textarea:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+    input[type=file] { font: inherit; font-weight: 400; padding: 8px 0; }
+    .check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+    .check input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
+    button.primary { width: 100%; padding: 14px 18px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    footer { padding: 8px 16px 28px; text-align: center; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <header><img src="assets/logo.png" alt=""><div class="grow"><b id="co">Amistad Prefab</b><small id="coline"></small></div><div class="langs" id="langs"></div></header>
+  <main id="app"><div class="card"><p class="muted">Opening…</p></div></main>
+  <footer class="muted" id="foot"></footer>
+  <script type="module" src="js/clientpage.js"></script>
+</body>
+</html>

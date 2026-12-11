@@ -49,8 +49,10 @@ export function needGroups(needs = []) {
  * its requests waiting for an answer, and one line for each other project that has something waiting.
  * @returns [{ sev, kind, title, detail, link, projectId }]
  */
-export function needsYou({ project, flags, requests = [], others = [], approver = false, decider = false, gm = false, trades = [], meetings = [], now = Date.now(), today = '', weekly = false, autoDrafts = [], bills = [], level = 0, me = '', settings = null }) {
+export function needsYou({ project, flags, requests = [], others = [], approver = false, decider = false, gm = false, trades = [], meetings = [], now = Date.now(), today = '', weekly = false, autoDrafts = [], bills = [], level = 0, me = '', settings = null, clientForms = [] }) {
   const out = [];
+  // v1.99.0: client information forms waiting for the Admin (Pending review)
+  for (const f of clientForms) out.push({ sev: 'warn', kind: 'Client form', title: `Client information to review: ${f.legalName || 'client'}`, detail: 'Check the details and the uploads, correct if needed, then approve them into the agreement.', link: f.contractId ? 'contracts' : 'docs', projectId: project.id, project: project.name });
   for (const f of flags?.auto || []) if (f.sev !== 'info' || f.kind === 'Reporting') out.push({ ...f, projectId: project.id, project: project.name });
   // v1.79.0 (owner, 19 Nov): one line per request waiting, so it is approved or rejected right there and the count drops at
   // once; the GM and the PE (decider) see them on a Site account too

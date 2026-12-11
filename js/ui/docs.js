@@ -31,6 +31,7 @@ import { docRef } from '../engine/docref.js';
 import { archiveDoc } from './archive.js';
 import { sealBar, sealOf } from './seal.js';
 import { siteEngineerSig, reporterSig } from '../engine/sitesig.js';   // v0.73.0
+import * as clientinfo from './clientinfo.js';   // v1.99.0: client information form
 
 let tab = 'docs';
 let mode = null;     // invoices | quotations | status: what the menu opened this screen as (null = everything)
@@ -552,6 +553,7 @@ function terms(c) {
         <label>Address <textarea data-chg="client" data-f="address" data-fk="cl-addr" rows="2">${cl.address || ''}</textarea></label>
         <label>Contact (email or phone) <input data-chg="client" data-f="contact" data-fk="cl-contact" value="${cl.contact || ''}"></label>
         <label>Tax ID <input data-chg="client" data-f="taxId" data-fk="cl-tax" value="${cl.taxId || ''}"></label>
+        ${clientinfo.block({ kind: 'project' }, c)}
         <h3>Billing</h3>
         <label>How this project is billed <select data-chg="billing" data-f="method" data-fk="b-method">${options(METHODS, b.method)}</select></label>
         <div class="grid2">
@@ -759,6 +761,7 @@ function workbookToDrive(c, d) {
 register(['invoice', 'quote', 'po', 'report'], id => { const d = store.ws.docs.find(x => x.id === id); return d && { rec: d, no: d.number, title: `${TITLE[d.type]} ${d.number}`, to: d.party?.name || store.project?.client?.name || '', project: store.project?.id || '', projectName: store.project?.name || '' }; });
 
 export const actions = {
+  ...clientinfo.actions,   // v1.99.0
   ...outActions,
   tab(el) { tab = el.dataset.t; notice = ''; },
   open(el) { sel = { kind: 'doc', id: el.dataset.id }; notice = ''; },
@@ -985,6 +988,7 @@ ${body}`).catch(() => {});
 };
 
 export const changes = {
+  ...clientinfo.changes,   // v1.99.0
   endDate(el) { endDate = el.value; },
   startDate(el) { startDate = el.value; },   // v1.58.0 (owner R8)
   qLine(el) {

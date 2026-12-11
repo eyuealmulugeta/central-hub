@@ -11,6 +11,8 @@ import { currentDivision, stamp, TRADING } from '../core/division.js';
 import { pageHtml } from '../sync/mail.js';
 import { openMail, emailIn } from './maildialog.js';
 import * as sign from './sign.js';
+import * as clientinfo from './clientinfo.js';   // v1.99.0: client information form
+import { agreementRows } from '../engine/clientform.js';
 
 let selected = null;
 let filter = 'all';   // all | client | out
@@ -136,8 +138,17 @@ function detail({ c: x, status, alerts }, c, currencies) {
 
       ${sign.block(x, c)}
 
+      ${isIncome(x.kind) ? clientinfo.block({ kind: 'contract', id: x.id, rec: x }, c) : ''}
+
       <label>Notes <textarea data-chg="set" data-f="notes" data-fk="ct-notes" rows="3" placeholder="Special conditions, penalties, variations agreed, who signed">${x.notes || ''}</textarea></label>
     </div>`;
+}
+
+/** v1.99.0: the client's approved details (client information form), on the contract or else the project's. */
+function clientRows(x) {
+  const info = x.clientInfo || (isIncome(x.kind) && store.projects.find(p => p.id === x.projectId)?.client?.info);
+  const groups = agreementRows(info);
+  return groups.length ? html`<h3>Client details</h3><table>${groups.map(([g, rows]) => html`<tr><th colspan="2">${g}</th></tr>${rows.map(([k, v]) => html`<tr><td class="muted" style="width:32%">${k}</td><td>${v}</td></tr>`)}`)}</table>` : '';
 }
 
 /** One page summarising a contract, for the PDF attached to an email. */
@@ -167,6 +178,7 @@ function summaryPage(x, c, status) {
       ${row('Payment terms', x.paymentTerms)}
       ${row('Signed contract', x.link)}
     </table>
+    ${clientRows(x)}
     ${x.dates?.length ? html`<h3>Key dates and obligations</h3>
       <table>${[...x.dates].sort((a, b) => (a.date || '9').localeCompare(b.date || '9')).map(d => html`<tr><td class="nowrap" style="width:32%">${d.date ? fmtFull(d.date) : ''}</td><td>${d.what}</td><td>${d.done ? 'Done' : 'Open'}</td></tr>`)}</table>` : ''}
     <p class="muted p-notes">This is a summary prepared on ${fmtFull(c.today)}. The signed contract is the governing document.</p>`;
@@ -176,6 +188,7 @@ function summaryPage(x, c, status) {
 export const actions = {
   ...sign.actions,
   ...outActions,
+  ...clientinfo.actions,
   select(el) { selected = el.dataset.id; notice = ''; },
   back() { selected = null; notice = ''; },
   /** Email a one-page summary of the contract. Internal notes are not included. */
@@ -204,6 +217,7 @@ export const actions = {
       projectId: trading ? '' : c.project.id, value: trading || filter === 'out' ? 0 : c.project.contractValue || 0, currency: trading ? c.global.fx.base : c.project.currency,
       signedOn: '', start: '', end: '', noticeDays: 0, retentionPct: filter === 'out' ? 0 : c.bill.retention || 0,
       retentionRelease: '', defectsEnd: '', paymentTerms: '', link: '', dates: [], notes: '', closed: '', created: c.today,
+      ...(!trading && filter !== 'out' && client.info ? { clientInfo: client.info } : {}),   // v1.99.0: the project's approved client details
     };
     store.updateCompany(co => co.contracts.push(x));
     selected = x.id;
@@ -220,6 +234,7 @@ export const actions = {
 
 export const changes = {
   ...sign.changes,
+  ...clientinfo.changes,
   set(el) {
     const f = el.dataset.f;
     const value = f === 'retentionPct' ? clamp(field(el), 0, 100) : NUMBERS.has(f) ? Math.max(0, field(el)) : TEXT.has(f) ? el.value.trim() : el.value;

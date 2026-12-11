@@ -52,6 +52,8 @@ export async function connectCloud(config) {
     resetPassword: email => A.sendPasswordResetEmail(auth, email.trim().toLowerCase(), { url: location.origin + location.pathname }),
 
     async get(path) { const snap = await F.getDoc(ref(path)); return snap.exists() ? snap.data() : null; },
+    /** v1.99.0: a short-lived address of a file in Storage (the client form's uploads; the Admin only, storage.rules). */
+    async fileUrl(path) { const S = await sdk('storage'); return S.getDownloadURL(S.ref(S.getStorage(app), path)); },
     set: (path, data) => F.setDoc(ref(path), data),
     merge: (path, data) => F.setDoc(ref(path), data, { merge: true }),   // v0.72.0: one person's answer to an urgent notice
     remove: path => F.deleteDoc(ref(path)),

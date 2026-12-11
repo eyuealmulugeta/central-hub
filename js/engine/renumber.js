@@ -18,6 +18,10 @@ export function workDaysAfter(workDays, nonWorking, a, b) {
   return Math.max(1, n);
 }
 
+/** v1.98.2 (owner, 11 Dec): the days that take no number: the project's days off and Field Report's day-offs
+ *  (nonWorking), and its No activity days (noAct), the same rule as the Field Report script 7.85.0. */
+export const offDays = project => [...(project?.nonWorking || []), ...Object.keys(project?.noAct || {})];
+
 const pad = n => (String(n).length > 3 ? String(n) : String(n).padStart(3, '0'));
 
 /** The plan for one project: [{ id, date, from, to, pdf, newPdf }] for every Field Report report with a number. */
@@ -27,7 +31,7 @@ export function planRenumber(reports, project) {
   const out = [];
   let prev = null, no = 0;
   for (const r of rows) {
-    no = prev ? no + workDaysAfter(project?.workDays, project?.nonWorking, prev, r.date) : Number(r.field.no);
+    no = prev ? no + workDaysAfter(project?.workDays, offDays(project), prev, r.date) : Number(r.field.no);
     const pdf = r.field.pdf || '';
     out.push({ id: r.id, date: r.date, from: pad(Number(r.field.no)), to: pad(no), pdf, newPdf: pdf.replace(/_(\d{3,4})(_[A-Z0-9]{2,4})?\.pdf$/, `_${pad(no)}$2.pdf`) });
     prev = r.date;

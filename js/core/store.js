@@ -461,6 +461,8 @@ export const store = {
     if (!res.ok) throw new Error((await res.text()) || `The server answered ${res.status}.`);
     return res.text();
   },
+  /** v1.99.0: the address of an uploaded client form file (Admin only; storage.rules). */
+  cloudFileUrl(path) { if (!api?.fileUrl) throw new Error('Not signed in to the cloud.'); return api.fileUrl(path); },
   callServer(name, data) { if (!api?.call) throw new Error('Not signed in to the cloud.'); return api.call(name, data); },
   async fieldServer() { if (!api) return null; try { return await api.get('system/fieldImport'); } catch { return null; } },
   get user() { return me; },

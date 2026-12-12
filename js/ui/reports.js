@@ -413,8 +413,12 @@ function decideBar(r, c, tasks = 0, title = '') {
   const me = signerOf(store.profile), signed = fieldSig(r) || (me.name && me.sig);
   const mode = ACT[actMode] && (field || actMode === 'approve') ? actMode : '';
   const a = ACT[mode];
+  // v1.106.0 (owner, 12 Dec: "the review of some reports doesn't open"): a way back to the list, and the other reports
+  // waiting, one tap each (before, the list was hidden while a report was open and only More… > Later went back)
+  const others = (c.ws.reports || []).filter(x => x.review === 'pending' && x.id !== r.id).sort((a, b) => b.date.localeCompare(a.date));
   return html`<div class="decide reply rv-bar">
     <div class="rv-row">
+      <button class="btn ghost small" type="button" data-act="rvBack" title="Back to the reports to approve">← All reports</button>
       ${title}<span class="grow"></span>
       ${store.canApprove ? (signed ? html`<span class="muted small" title="Checked by, from ${fieldSig(r) ? 'Field Report' : 'My settings'}">✓ ${fieldSig(r) ? r.field?.checked?.by || 'Signed in Field Report' : me.name}</span>`
         : html`<a class="chip warn" href="#mine" title="Approve needs your name and signature: set them once in My settings">Set signature</a>`) : ''}
@@ -433,6 +437,7 @@ function decideBar(r, c, tasks = 0, title = '') {
       <button class="btn ghost" type="button" data-act="rvClose">Cancel</button>
       ${field ? html`<details class="rv-pins"><summary class="link">Section comments${n ? ` (${n})` : ''}</summary>${pinBox(r)}</details>` : ''}
     </div>
+    ${others.length ? html`<div class="rv-row rv-others no-print"><span class="muted small">Also to approve:</span>${others.map(x => html`<button class="btn small" type="button" data-act="review" data-fresh data-id="${x.id}">${x.field?.no ? `No. ${x.field.no} · ` : ''}${fmtDate(x.date)}</button>`)}</div>` : ''}
     ${replyNotice || notice ? html`<p class="muted small rv-note">${replyNotice || notice}${needSigner ? html` <a href="#mine">Open My settings</a>` : ''}</p>` : ''}
   </div>`;
 }
@@ -1157,6 +1162,7 @@ export const actions = {
     store.update(ws => { ws.trash = ws.trash.filter(x => x.id !== t.id); });
     binNotice = 'Deleted permanently.';
   },
+  rvBack() { if (!askLeave()) return; leftReport(); reviewing = null; viewing = null; notice = ''; actMode = ''; },   // v1.106.0
   cancelReview() { if (!askLeave()) return; leftReport(); reviewing = null; notice = ''; actMode = ''; },
   rvClose() { actMode = ''; },   // v1.95.0
   /** Pin a comment to a section of the report under review. */

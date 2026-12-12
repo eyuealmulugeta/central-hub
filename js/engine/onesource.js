@@ -4,6 +4,8 @@
 // (Field Report roles admin and exec) are shown, never changed. Field Report people found outside the Directory are
 // brought in once (importPlan, reviewed by the Admin), then the server keeps every change in step (syncPlan). Pure.
 
+import { tierOfPosition } from './positions.js';
+
 const low = s => String(s || '').trim().toLowerCase();
 const norm = s => low(s).replace(/[^a-z0-9]+/g, ' ').trim();
 const up = s => String(s || '').trim().toUpperCase();
@@ -21,6 +23,7 @@ export function frRoleOf(title) {
   if (/\b(project engineer|project manager|pe|pm)\b/.test(t)) return 'coordinator';
   if (/\bsite engineer\b|^se$/.test(t)) return 'engineer';
   if (/\btechnician\b/.test(t)) return 'technician';
+  if (tierOfPosition(title) === 4) return 'technician';   // owner, 12 Dec: a Tier 4 site trade (Welder, Electrician...) is a technician in Field Report
   return 'viewer';
 }
 /** A position from a Field Report role, for a person brought in without one. */

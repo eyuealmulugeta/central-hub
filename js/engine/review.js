@@ -83,7 +83,11 @@ export function checksOf(r, { ws, rows = [], hoursPerDay = 8 }) {
   // 4. photos
   const photos = +f.photos || (Array.isArray(f.photos) ? f.photos.length : 0);
   const busy = (f.work || []).length || (f.progress || []).length;
-  add('photos', 'Photos', photos ? 'ok' : busy ? 'warn' : 'ok', photos ? `${photos} photo${photos === 1 ? '' : 's'}` : busy ? 'No photos of the work' : 'None', 'photos');
+  // v1.106.0 (owner, 12 Dec, No. 151): the site counts 11 photos but only 9 files reached the office: say so
+  const files = Array.isArray(f.photoFiles) ? f.photoFiles.length : null;
+  const lostPh = files != null && files < photos ? photos - files : 0;
+  add('photos', 'Photos', lostPh ? 'warn' : photos ? 'ok' : busy ? 'warn' : 'ok',
+    lostPh ? `${files} of ${photos} photos received · ${lostPh} not received` : photos ? `${photos} photo${photos === 1 ? '' : 's'}` : busy ? 'No photos of the work' : 'None', 'photos');
 
   // 5. delays and safety
   const delays = f.delayItems?.length ? f.delayItems : f.delays || [];

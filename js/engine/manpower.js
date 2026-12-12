@@ -44,12 +44,13 @@ export function directoryRows(staff, table, f = {}) {
   // on no project (a crew member taken off their last project lands here)
   const inTable = p => (table === 'all' ? true : table === 'avail' ? tableOf(p) === 'crew' && !p.allProjects && !activeProjects(p).length : tableOf(p) === table);
   return (staff || []).filter(p => p.division !== 'trading' && inTable(p)   // v0.57.0: 'all' is staff and crew in one list
-    && (status === 'all' || (status === 'left' ? p.status === 'left' : p.status !== 'left'))
+    && (status === 'all' || (status === 'left' ? p.status === 'left' : status === 'leave' ? p.status === 'leave' : p.status !== 'left'))   // v1.107.0: On leave
     && (!f.position || positionsOf(p).includes(f.position))
     && (!f.tier || String(tierOfPerson(p) ?? '') === String(f.tier))
     && (!f.project || activeProjects(p).includes(f.project))
     && (!text || [p.name, ...positionsOf(p), p.phone, p.email, p.accountEmail].some(v => String(v || '').toLowerCase().includes(text))))
-    .sort((a, b) => (tierOfPerson(a) ?? 9) - (tierOfPerson(b) ?? 9) || String(a.name || '').localeCompare(String(b.name || '')));
+    .map(p => [tierOfPerson(p) ?? 9, String(p.name || ''), p])   // v1.108.0: each tier worked out once (500 people)
+    .sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1])).map(x => x[2]);
 }
 
 /**

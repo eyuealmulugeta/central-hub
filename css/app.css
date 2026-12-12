@@ -1624,11 +1624,7 @@ body.side-narrow .side-health { display: none; }
 .notif-fab a i { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--bad, #b3261e); color: #fff; font: 700 12px/20px system-ui, sans-serif; font-style: normal; }
 .notif-fab button { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); cursor: pointer; }
 .mp-table { max-width: 520px; }
-/* v0.78.0 (owner): the No., photo and name stay in place while the directory scrolls sideways */
-.table-wrap > .table.mp-table :is(th, td):nth-child(-n+3) { position: sticky; z-index: 1; background: var(--surface); box-sizing: border-box; }
-.table-wrap > .table.mp-table :is(th, td):nth-child(1) { left: 0; width: 40px; min-width: 40px; }
-.table-wrap > .table.mp-table :is(th, td):nth-child(2) { left: 40px; width: 64px; min-width: 64px; }
-.table-wrap > .table.mp-table :is(th, td):nth-child(3) { left: 104px; min-width: 170px; box-shadow: 2px 0 0 var(--line); }
+/* v1.107.0: the Directory's old sticky No./photo/name columns are replaced by the compact directory (.mpd) below */
 .mp-table td, .mp-table th { padding: 4px 8px; }
 .mp-table .num { text-align: right; width: 120px; }
 .mp-table input { width: 90px; text-align: right; }
@@ -2279,3 +2275,79 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 2px; 
 button.ph.ph-add { font: inherit; color: var(--muted); background: none; }
 .ph-crew { margin-top: 10px; }
 .ph-crew .ph-grid img { aspect-ratio: 4 / 3; object-fit: cover; }
+/* v1.107.0 (owner, 12 Dec): compact Manpower Directory. One toolbar row, one 40 px line per person, sticky column
+   names, zebra rows, long text cut with the full text on hover, a side panel for the details, cards on a phone. */
+.mp-head { align-items: center; gap: 8px; }
+.mp-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mp-title h2, .mp-title h3 { margin: 0; }
+.mp-tools { flex-wrap: wrap; gap: 6px; }
+.mp-tools .search { flex: 1 1 200px; max-width: 280px; }
+.mp-tools select { width: auto; max-width: 190px; }
+.mp-menu { position: relative; }
+.mp-menu > summary { list-style: none; cursor: pointer; }
+.mp-menu > summary::-webkit-details-marker { display: none; }
+.mp-menu > .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 220px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+.mp-menu > .menu > .btn, .mp-menu > .menu > label { justify-content: flex-start; text-align: left; }
+.mp-colpick { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 13px; cursor: pointer; }
+.mp-colpick input { width: auto; margin: 0; }
+.mp-wrap { max-height: calc(100vh - 250px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.mpd { width: 100%; table-layout: auto; }
+.mpd thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); height: 34px; }
+.mpd td { height: 40px; padding: 0 8px; white-space: nowrap; vertical-align: middle; }
+.mpd tbody tr:nth-child(even) td { background: var(--surface-2); }
+.mp-row { cursor: pointer; }
+.mp-row:hover td, .mp-row.on td { background: color-mix(in srgb, var(--primary) 9%, var(--surface)) !important; }
+.mp-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.mpd .avatar { width: 28px; height: 28px; font-size: 11px; }
+.mp-c-photo { width: 40px; }
+.mp-cut { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.mp-cut.b { font-weight: 600; }
+.mp-c-name .mp-cut { max-width: 200px; }
+.mp-c-proj .mp-cut { max-width: 180px; }
+.mp-shade { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / .25); }
+.mp-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--surface); box-shadow: -8px 0 24px rgb(0 0 0 / .18); }
+.mp-panel-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.mp-panel-head .mp-title { flex: 1; }
+.mp-panel-head .avatar { width: 48px; height: 48px; }
+.mp-panel-body { flex: 1; overflow: auto; padding: 4px 16px 16px; }
+.mp-panel-body h4 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.mp-kv { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; padding: 4px 0; font-size: 14px; }
+.mp-kv > span { color: var(--muted); font-size: 13px; }
+.mp-kv select { max-width: 100%; }
+.mp-pay { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-pay input { width: 110px; }
+.mp-panel-foot { padding: 10px 16px; border-top: 1px solid var(--line); }
+.mp-tick .pa-tick input:disabled { cursor: progress; }
+/* v1.108.0: small tier and project badges, column names that sort */
+.mp-badge { display: inline-block; padding: 0 6px; margin-right: 3px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600; vertical-align: middle; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2, var(--ink)); }
+.mp-badge.info { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); border-color: transparent; color: var(--primary); }
+.mp-badge.warn { background: #fff4e0; border-color: transparent; color: #8a5300; }
+.mp-badge.tag { background: color-mix(in srgb, #0f8a5f 12%, var(--surface)); border-color: transparent; color: #0f6b4a; }
+.mpd th.mp-sort { cursor: pointer; user-select: none; }
+.mpd th.mp-sort:hover, .mpd th.mp-sort.on { color: var(--primary); }
+.mpd .mp-c-trade .mp-cut { max-width: 170px; }
+.mp-log { margin: 4px 0; padding-left: 18px; }
+.mp-moreline { justify-content: center; padding: 8px; }
+.mpd .avatar, .mp-panel .avatar { display: inline-grid; place-items: center; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 700; object-fit: cover; flex: none; }
+.mp-panel h3 { text-transform: none; letter-spacing: 0; font-size: 18px; color: var(--ink); }
+.mp-panel-body { overflow-x: hidden; }
+.mp-kv > div { min-width: 0; }
+.mp-kv select { width: 100%; }
+.mp-tools select { max-width: 126px; flex: 0 1 auto; min-width: 0; }
+.mp-tools > .btn, .mp-tools > .mp-menu > summary { padding: 0 10px; }
+.mp-tools .search { flex: 1 1 130px; max-width: 220px; min-width: 120px; }
+@media (max-width: 640px) {
+  .mp-wrap { max-height: none; border: 0; overflow: visible; }
+  .mpd thead { display: none; }
+  .mpd, .mpd tbody { display: block; }
+  .mpd tr.mp-row { display: grid; grid-template-columns: 40px 1fr auto; grid-template-areas: "photo name status" "photo trade phone"; gap: 2px 10px; align-items: center; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .mpd tr.mp-row > td { display: none; height: auto; padding: 0; border: 0; background: none !important; }
+  .mpd tr.mp-row > .mp-c-photo { display: block; grid-area: photo; }
+  .mpd tr.mp-row > .mp-c-name { display: block; grid-area: name; }
+  .mpd tr.mp-row > .mp-c-trade { display: block; grid-area: trade; font-size: 13px; color: var(--muted); }
+  .mpd tr.mp-row > .mp-c-status { display: block; grid-area: status; justify-self: end; }
+  .mpd tr.mp-row > .mp-c-phone { display: block; grid-area: phone; justify-self: end; font-size: 13px; }
+  .mpd .avatar { width: 40px; height: 40px; }
+  .mp-cut { max-width: 100% !important; }
+  .mp-tools .search { max-width: none; flex-basis: 100%; }
+}

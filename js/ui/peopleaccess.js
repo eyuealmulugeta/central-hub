@@ -7,17 +7,19 @@ import { html, options } from './dom.js';
 import { buildRows, filterRows, conflicts as findConflicts, parseCsv, readTable, EXECUTIVE, STATUS } from '../engine/peopleaccess.js';
 import { readXlsx } from '../core/xlsx.js';
 import { ROLES } from '../engine/positions.js';
+import { tell } from '../core/image.js';
 
-const st = { data: null, busy: '', err: '', note: '', f: { search: '', role: '', project: '', app: '', show: '' }, adding: false, preview: null, fileName: '' };
+const st = { data: null, busy: '', err: '', note: '', pend: new Set(), f: { search: '', role: '', project: '', app: '', show: '' }, adding: false, preview: null, fileName: '' };
 /** The Admin and the GM (rank general_manager) open this page; the server refuses everyone else too. */
 export const mayManage = (role, ranks = []) => role === 'owner' || (role === 'office' && ranks.includes('general_manager'));
 const err = e => String(e?.message || e).replace(/^.*?: /, '');
 
-async function load() {
+async function load(quiet = false) {
   if (!store.cloud) { st.data = sample(); store.notify(); return; }
-  st.busy = 'list'; store.notify();
-  try { st.data = await store.callServer('peopleAccess', { act: 'list' }); st.err = ''; } catch (e) { st.err = err(e); }
-  st.busy = ''; store.notify();
+  if (!quiet) { st.busy = 'list'; store.notify(); }
+  try { st.data = await store.callServer('peopleAccess', { act: 'list' }); st.err = ''; } catch (e) { if (!quiet) st.err = err(e); }
+  if (!quiet) st.busy = '';
+  store.notify();
 }
 /** Local sample (?local): the Directory of the sample data; ticks are shown, not changed. */
 function sample() {
@@ -34,7 +36,7 @@ const tick = (r, app, you, local) => {
   const on = r[app], name = app === 'ch' ? 'Central Hub' : 'Field Report';
   const locked = r.admin || r.left || !r.email || local || (app === 'fr' && st.data && !st.data.frOk);
   const why = r.admin ? 'The Admin always has access' : r.left ? 'Has left' : !r.email ? 'Add a sign-in email first' : local ? 'Signed-in version only' : '';
-  return html`<label class="pa-tick" title="${why || `${on ? 'Take off' : 'Give'} ${name} access`}"><input type="checkbox" data-chg="paTick" data-app="${app}" data-id="${r.id}" ${on ? 'checked' : ''} ${locked || st.busy ? 'disabled' : ''} aria-label="${name} access for ${r.name}"><span class="pa-tick-word">${name === 'Central Hub' ? 'CH' : 'FR'}</span></label>`;
+  return html`<label class="pa-tick" title="${why || `${on ? 'Take off' : 'Give'} ${name} access`}"><input type="checkbox" data-chg="paTick" data-app="${app}" data-id="${r.id}" ${on ? 'checked' : ''} ${locked || (st.busy && st.busy !== 'ch' && st.busy !== 'fr') || st.pend.has(`${r.id}|${app}`) ? 'disabled' : ''} aria-label="${name} access for ${r.name}"><span class="pa-tick-word">${name === 'Central Hub' ? 'CH' : 'FR'}</span></label>`;
 };
 const statusChip = r => html`<span class="chip ${r.status === STATUS.active || r.status === STATUS.admin ? 'ok' : r.status === STATUS.removed || r.status === STATUS.left ? 'muted' : 'warn'}">${r.status}</span>`;
 
@@ -118,7 +120,10 @@ export function render() {
   </section>`;
 }
 
-const rowOf = id => st.data?.rows.find(r => r.id === id);
+let byId = null, byIdOf = null;   // v1.108.0: one lookup table per list read, so 500 rows stay fast
+const rowOf = id => { if (!st.data) return undefined; if (byIdOf !== st.data) { byId = new Map(st.data.rows.map(r => [r.id, r])); byIdOf = st.data; } return byId.get(id); };
+/** v1.108.0: the Directory sets this to redraw one person's row after a tick (no page redraw). */
+export const rowHook = { fn: null };
 
 // ---- v1.50.0 (owner, 10 Nov, Option A): the Manpower Directory is the one control page. It draws these parts of the
 // access page in its own table; the #peopleaccess address now opens the Directory (core/nav.js REDIRECT).
@@ -154,12 +159,12 @@ export function accessButtons(adminAdds) {
 /** Notes above the table: errors, results, conflicts, the Add form and the Import preview. */
 export function accessNotes() {
   const d = st.data;
-  if (!d) return st.err ? html`<p class="callout warn">${st.err}</p>` : html`<p class="muted small">Reading who has access…</p>`;
-  return html`${d.local ? html`<p class="callout info small">Sample data: the CH and FR ticks change nothing here. Sign in to manage access.</p>` : ''}
+  if (!d) return html`<div class="pa-notes">${st.err ? html`<p class="callout warn">${st.err}</p>` : html`<p class="muted small">Reading who has access…</p>`}</div>`;
+  return html`<div class="pa-notes">${d.local ? html`<p class="callout info small">Sample data: the CH and FR ticks change nothing here. Sign in to manage access.</p>` : ''}
     ${!d.frOk ? html`<p class="callout warn small">Field Report's access list could not be read just now: the FR ticks are locked. Press Refresh access.</p>` : ''}
     ${st.err ? html`<p class="callout warn" role="alert">${st.err}</p>` : ''}${st.note ? html`<p class="callout info small" role="status">${st.note}</p>` : ''}
     ${(d.conflicts || []).length ? html`<details class="callout warn small pa-conf"><summary><b>${d.conflicts.length} data conflict${d.conflicts.length === 1 ? '' : 's'} to look at</b></summary><ul>${d.conflicts.map(x => html`<li>${x.text}</li>`)}</ul></details>` : ''}
-    ${st.adding ? addForm(d) : ''}${st.preview ? previewBox() : ''}`;
+    ${st.adding ? addForm(d) : ''}${st.preview ? previewBox() : ''}</div>`;
 }
 export const changes = {
   paF(el) { st.f[el.dataset.k] = el.value; },
@@ -167,7 +172,28 @@ export const changes = {
     const r = rowOf(el.dataset.id), app = el.dataset.app, name = app === 'ch' ? 'Central Hub' : 'Field Report';
     if (!r) return false;
     if (!el.checked && !confirm(`Remove ${r.name}'s access to ${name}?`)) { el.checked = true; return false; }
-    call({ act: app, id: r.id, on: el.checked }, () => `${r.name}: ${name} access ${el.checked ? 'given' : 'taken off'}.`);
+    // v1.107.0 (owner, 12 Dec): the tick shows at once and the page stays still; the change goes to the server behind it
+    // v1.108.0: nothing else is drawn again: the scroll and the row order stay; after the save only this row is redrawn,
+    // and on a failure the tick goes back with a short message
+    const on = el.checked, key = `${r.id}|${app}`, was = r[app];
+    if (st.pend.has(key)) { el.checked = !el.checked; return 'row'; }   // v1.108.0: one change at a time per tick
+    const boxes = () => document.querySelectorAll(`input[data-chg="paTick"][data-id="${CSS.escape(r.id)}"][data-app="${app}"]`);
+    r[app] = on; st.pend.add(key); st.err = '';
+    boxes().forEach(b => { b.checked = on; });
+    (async () => {
+      try {
+        const res = await store.callServer('peopleAccess', { act: app, id: r.id, on });
+        tell(`✓ ${r.name}: ${name} access ${on ? 'given' : 'taken off'}.${res?.warning ? ` ${res.warning}` : ''}`);
+        st.pend.delete(key);
+        try { const d = await store.callServer('peopleAccess', { act: 'list' }); if (d?.rows) st.data = d; } catch { /* the tick stays as saved */ }
+      } catch (e) {
+        r[app] = was; st.pend.delete(key);
+        boxes().forEach(b => { b.checked = was; });
+        tell(`Not saved: ${r.name}, ${name} access. ${err(e)}`);
+      }
+      rowHook.fn?.(r.id);
+    })();
+    return 'row';
   },
   async paImport(el) {
     const file = el.files?.[0]; el.value = '';

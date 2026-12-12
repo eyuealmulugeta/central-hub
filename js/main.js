@@ -684,7 +684,8 @@ function dispatch(kind, attr, e) {
       // a submit empties its form, unless the handler says nothing was saved (returns false)
       if (handler(new FormData(el), ctx, el) !== false) fresh = true;
     } else {
-      handler(el, ctx, e);
+      // v1.108.0: a handler that returns 'row' has updated its own row on the screen; the page is not drawn again
+      if (handler(el, ctx, e) === 'row') { store.userEdit(false); return; }
       if (el.hasAttribute('data-fresh')) fresh = true;
     }
   } catch (err) {

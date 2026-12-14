@@ -2351,3 +2351,14 @@ button.ph.ph-add { font: inherit; color: var(--muted); background: none; }
   .mp-cut { max-width: 100% !important; }
   .mp-tools .search { max-width: none; flex-basis: 100%; }
 }
+
+/* v1.109.0: My settings › Notifications I get */
+.np .np-g { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 4px; }
+.np .np-sw { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 8px 10px; margin: 3px 0; color: inherit; cursor: pointer; }
+.np .np-sw[disabled] { opacity: .6; cursor: default; }
+.np .np-dot { flex: none; width: 34px; height: 20px; border-radius: 10px; background: #bbb; position: relative; }
+.np .np-dot::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.np .np-dot.on { background: var(--accent, #1d5fa8); }
+.np .np-dot.on::after { left: 16px; }
+.np .np-lock { display: block; margin: 0 0 6px auto; }
+.np .np-q { margin: 6px 0; }

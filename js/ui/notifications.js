@@ -10,6 +10,7 @@ import { html } from './dom.js';
 import { fmtDate } from '../core/util.js';
 import { openById } from './reports.js';
 import { dayName } from '../engine/weekly.js';   // v1.86.0 (F1)
+import { allowed } from '../engine/notifprefs.js';   // v1.109.0
 
 const FILTERS = [['all', 'All'], ['pending', 'Pending'], ['done', 'Done']];
 const DONE_DAYS = 14;   // decided or closed lines stay this long under Done
@@ -56,7 +57,9 @@ globalThis.document?.addEventListener('click', e => {
 export const pendingCount = c => {
   const f = fieldusers.current();
   const b = blocksOf({ ws: c.ws, devices: f?.devices, inbox: f?.inbox, today: c.today });
-  return b.devices.pending.length + b.requests.pending.length + b.reports.pending.length;
+  // v1.109.0: the 🔔 count leaves out the kinds turned off in Settings › Notifications (the page still lists them)
+  const on = k => allowed(store.notifPrefs, store.notifLocked, k);
+  return (on('devices') ? b.devices.pending.length : 0) + (on('requests') ? b.requests.pending.length : 0) + (on('reports') ? b.reports.pending.length : 0);
 };
 
 // v0.90.0 (owner: "not well organized, make it compact"): one list, newest kinds first, a small coloured tag says what

@@ -11,6 +11,7 @@
 // active project's own workspace, so one project's data cannot leak into another.
 
 import { seed } from './seed.js';
+import { cleanPrefs, CH_TYPES } from '../engine/notifprefs.js';   // v1.109.0
 import { emptyWorkspace, emptyCompany, OWNER_SECTIONS, PUBLIC_SECTIONS, DEFAULT_MARKUPS } from './schema.js';
 import { SECTIONS, COMPANY_SECTIONS, diffWorkspace, sectionFromDocs, stamp } from './sync.js';
 import { todayISO, uid, DEFAULT_WEEK } from './util.js';
@@ -57,6 +58,8 @@ let feed = null;   // v1.2.0 (G5): datafeed/latest
 let siteSpots = [];   // v1.53.0 (FR 2.92.0): Spotlight notes and visitors, live from the phones (the Admin and the GM)
 let weekly = [];               // v1.86.0 (F1): weekly/<Monday> report summaries
 let urgent = [];               // v0.72.0: urgent notices from the GM (engine/urgent.js)
+let notifPrefs = null;         // v1.109.0: this person's Settings › Notifications (notifPrefs/<email>)
+let notifLock = null;          // v1.109.0: the types the Admin/GM keeps on for everyone (notifPrefs/_lock)
 let rcpt = { ch: [], dm: [], c: false, d: false };
 let people = null;   // v1.38.0: directory/people (Discuss names, positions, projects)   // v1.37.0: Discuss receipts (engine/receipts.js)
 /** v1.37.0: write this person's Delivered (got) or, for the conversation on screen, Seen. */
@@ -412,6 +415,9 @@ export const store = {
     if (role === 'owner' || gmAdmin) shared.push(api.watchCol('weekly', docs => { weekly = docs.sort((x, y) => String(y.from).localeCompare(String(x.from))); emit(); }, () => {}, ['at', '>=', Date.now() - 56 * 864e5]));
     // v0.72.0: urgent notices from the GM: the Admin reads them all (the log), everyone else those sent to them
     shared.push(api.watchCol('urgent', docs => { urgent = docs; emit(); }, () => {}, role === 'owner' ? undefined : ['emails', 'array-contains', String(me.email).toLowerCase()]));
+    // v1.109.0 (owner, 14 Dec): Settings › Notifications, the same on every computer
+    shared.push(api.watchDoc(`notifPrefs/${String(me.email).toLowerCase()}`, d => { notifPrefs = d; emit(); }, () => {}));
+    shared.push(api.watchDoc('notifPrefs/_lock', d => { notifLock = d; emit(); }, () => {}));
     // evaluations are read only by whoever wrote them (the Admin reads all): the query says so, or the database refuses it
     if (role !== 'owner' && ranks.length) {
       shared.push(api.watchCol(`${COMPANY_PATH}/evaluations`, docs => { company.evaluations = sectionFromDocs('evaluations', docs); emit(); }, () => {}, ['by', '==', me.email]));
@@ -626,6 +632,8 @@ export const store = {
   /** Settings of the public booking page. Null until the Admin changes something: the page then uses its defaults. */
   get booking() { return booking; },
   get urgent() { return urgent; },
+  get notifPrefs() { return notifPrefs || { off: [], q: null }; },   // v1.109.0
+  get notifLocked() { return (notifLock && Array.isArray(notifLock.locked) && notifLock.locked) || []; },
   get weekly() { return weekly; },   // v1.86.0 (F1)
   /** v1.37.0: Discuss receipts of everyone (channels) and of this person's one-to-one chats. */
   get receipts() { return [...rcpt.ch, ...rcpt.dm]; },
@@ -637,6 +645,18 @@ export const store = {
   async sendUrgent(rec) {
     if (!api) { urgent = [...urgent, rec]; emit(); return; }
     await api.set(`urgent/${rec.id}`, rec);
+  },
+  /** v1.109.0: this person's notification choices (Settings › Notifications). Locked types never go off. */
+  async saveNotifPrefs(off, q) {
+    const doc = cleanPrefs(me?.email || 'local', off, q, this.notifLocked);
+    notifPrefs = doc; emit();
+    if (api) await api.set(`notifPrefs/${doc.email}`, doc);
+  },
+  /** v1.109.0: the Admin/GM keeps keep-on types on for everyone. */
+  async saveNotifLock(locked) {
+    const keep = CH_TYPES.filter(t => t[4]).map(t => t[0]);
+    notifLock = { locked: [...new Set(locked)].filter(k => keep.includes(k)), by: String(me?.email || '').toLowerCase(), at: new Date().toISOString() }; emit();
+    if (api) await api.set('notifPrefs/_lock', notifLock);
   },
   /** v0.72.0: this person's answer to a notice: { kind: 'read' | 'reply', text, at, name }. */
   async answerUrgent(id, ans) {

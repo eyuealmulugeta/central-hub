@@ -10,6 +10,7 @@ import * as fieldusers from './fieldusers.js';
 import * as directory from './directory.js';   // v0.45.0: the Manpower Directory, also a tab of People and access
 import { binPage, binActions, binChanges, purgeOld } from './bin.js';
 import { typesOf } from '../core/seed.js';
+import { notifPrefsBox, npActions } from './notifprefs.js';   // v1.109.0
 import { GRANTABLE, GRANT_GROUPS, SWITCHABLE, APPS, TWINS, appOn, frOff, pagesOf, pageOn, grantableFor, tickPage, defaultPages, MONEY_PAGES } from '../core/access.js';
 import { icon } from './dom.js';
 import { MARKS } from './icons.js';   // v1.14.0
@@ -166,6 +167,7 @@ function minePage() {
       ${box('notify', 'Notifications', html`
         <p class="muted">${notif === 'granted' ? 'On for this device.' : notif === 'denied' ? 'Blocked in this browser. Allow notifications for this site in the browser settings, then reload.' : notif === 'none' ? 'This browser cannot show notifications.' : 'Off for this device.'}</p>
         ${notif === 'default' ? html`<button type="button" class="btn" data-act="askNotify">Turn on for this device</button>` : ''}`)}
+      ${box('notifprefs', 'Notifications I get', notifPrefsBox())}
       ${signerBox()}
       ${box('problem', 'Report a problem', html`
         <form data-form="reportProblem" class="entry">
@@ -829,6 +831,7 @@ export function render(c) {
 export function onEnter() { purgeOld(); }
 
 export const actions = {
+  ...npActions,   // v1.109.0
   async signerSig() { await openPad('Checked by: your signature'); store.notify(); },   // v1.95.0
   ...binActions,
   ...fieldsetup.actions,

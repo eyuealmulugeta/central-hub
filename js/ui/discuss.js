@@ -6,6 +6,7 @@
 // v0.65.0 (owner, Phase C2): private one-to-one chats ('dm:<email>'), in company.direct; only the two people read them.
 
 import { store } from '../core/store.js';
+import { allowed } from '../engine/notifprefs.js';   // v1.109.0
 import { uid } from '../core/util.js';
 import { html } from './dom.js';
 import { tell } from '../core/image.js';
@@ -153,6 +154,7 @@ export function announce(company, onDiscuss = false) {
   const news = fresh.filter(m => m.at > heard && m.by !== me());
   if (newest > heard) heard = newest;
   if (!news.length) return;
+  if (!allowed(store.notifPrefs, store.notifLocked, 'chat')) return;   // v1.109.0: off or quiet hours: the message is in Discuss, no pop-up
   ring();
   const last = news.at(-1);
   const hidden = typeof document !== 'undefined' && document.hidden;

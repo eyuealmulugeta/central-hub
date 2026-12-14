@@ -9,6 +9,7 @@ import { html, options, chip } from './dom.js';
 import { tell } from '../core/image.js';
 import * as fieldusers from './fieldusers.js';
 import { pushUrgent, fieldReady } from '../sync/fieldreport.js';
+import { allowed } from '../engine/notifprefs.js';   // v1.109.0
 import { waitingFor, recipients, targetsOf, checkUrgent, urgentRecord, answersOf, URGENT_TO, MAX_TEXT } from '../engine/urgent.js';
 
 const when = iso => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -18,7 +19,8 @@ let pop = null;
 let boxOpen = false;   // v0.90.0
 function paint() {
   const me = store.user?.email;
-  const n = me && waitingFor(store.urgent, me)[0];
+  // v1.109.0: turned off in Settings › Notifications (unless the Admin locked it on): no pop-up; the notice stays in the log
+  const n = me && allowed(store.notifPrefs, store.notifLocked, 'urgent') && waitingFor(store.urgent, me)[0];
   if (!n) { pop?.remove(); pop = null; return; }
   if (pop && pop.dataset.id === n.id) return;   // the same notice: keep what is being typed
   pop?.remove();

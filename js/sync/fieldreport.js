@@ -708,6 +708,10 @@ export function judgeConnection({ code, linked = [], plan = {} }, probe) {
 
   // a project is on hold only when Central Hub saved the status paused or closed (or set the hold flag): "active" is active everywhere
   const status = setup.value?.status;
+  // v1.109.1 (owner, 14 Dec: "this is not a problem, the project is set on hold"): on hold or completed, site people not
+  // seeing it is what should happen, and an empty or older task list is no problem either.
+  const held = ['paused', 'closed'].includes(status) || !!there?.hold;
+  const heldWord = status === 'closed' ? 'Completed' : 'On hold';
   if (setup.value && !status) add('warn', 'The project has a status in Field Report', 'No status is saved with its lists, so Field Report decides for itself and may treat it as on hold. Press "Send lists to Field Report": it saves the status.');
   else if (['paused', 'closed'].includes(status) || !!there?.hold) add('warn', 'The project is on hold in Field Report', `Central Hub saved it as ${status === 'closed' ? 'Completed' : 'On hold'}${there?.hold && !['paused', 'closed'].includes(status) ? ' (the hold flag is set)' : ''}, so it takes no new reports from the site. To open it, set it Active in Settings, This project, Site and deployment, then sync and send the lists.`);
 
@@ -718,6 +722,7 @@ export function judgeConnection({ code, linked = [], plan = {} }, probe) {
     if (l.error) { add('warn', `Can ${who} see ${wanted}?`, l.error); continue; }
     const row = (l.value || []).find(x => String(x.code || '').toUpperCase() === wanted);
     if (!row) add(false, `${who} can see ${wanted}`, `Field Report does not list ${wanted} for this email at all.`);
+    else if (!row.visible && held) add(true, `${who} does not see ${wanted} (${heldWord}, as expected)`, 'Set the project back to Active and send the lists to show it again.');
     else add(!!row.visible, `${who} ${row.visible ? 'can' : 'cannot'} see ${wanted}`, row.why || '');
   }
 
@@ -731,7 +736,8 @@ export function judgeConnection({ code, linked = [], plan = {} }, probe) {
     const now = countsOf(stored);
     const same = ['tasks', 'milestones', 'people', 'linked'].every(k => now[k] === plan[k]);
     const line = `${now.tasks} tasks, ${now.milestones} milestones, ${now.people} people, ${now.linked} linked.`;
-    if (!now.tasks) add(false, 'Field Report holds the lists', `${line} There are no tasks, so the site has nothing to report against.`);
+    if (held) add(true, 'Field Report holds the lists', `${line} The project is ${heldWord}: no site reports are expected, so this is fine.`);
+    else if (!now.tasks) add(false, 'Field Report holds the lists', `${line} There are no tasks, so the site has nothing to report against.`);
     else add(same ? true : 'warn', 'Field Report holds the lists', same ? line : `${line} Central Hub now has ${plan.tasks} tasks, ${plan.milestones} milestones, ${plan.people} people, ${plan.linked} linked: send the lists again.`);
   }
   return lines;

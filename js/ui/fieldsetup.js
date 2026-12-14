@@ -185,13 +185,14 @@ async function runWhy(project, auto = false) {
       catch (err) { return { u, error: err.message }; }
     }));
     assigning = false;
-    const lines = answers.map(({ u, row, error }) => ({
+    const held = ['paused', 'closed'].includes(project.status), heldWord = project.status === 'closed' ? 'Completed' : 'On hold';   // v1.109.1
+    const lines = answers.map(({ u, row, error }) => (held && row && !row.visible ? { ok: true, label: `${u.name || u.email} does not see ${code} (${heldWord}, as expected)`, detail: 'Set the project back to Active and send the lists to show it again.' } : {
       ok: error ? 'warn' : !!row?.visible,
       label: `${u.name || u.email} ${error ? 'could not be checked' : row?.visible ? `can see ${code}` : `cannot see ${code}`}`,
       detail: error || (row ? row.why || '' : `Field Report does not list ${code} for this email.`),
     }));
     const bad = lines.filter(l => l.ok === false).length;
-    say('assign', project, !bad, bad ? `${bad} of ${lines.length} linked ${bad === 1 ? 'person cannot' : 'people cannot'} see ${code} in Field Report yet.` : `Everyone linked can see ${code} in Field Report.`, lines, auto && !bad);
+    say('assign', project, !bad, held && !bad ? `${code} is ${heldWord}: Field Report hides it from site people, as expected.` : bad ? `${bad} of ${lines.length} linked ${bad === 1 ? 'person cannot' : 'people cannot'} see ${code} in Field Report yet.` : `Everyone linked can see ${code} in Field Report.`, lines, auto && !bad);
   } catch (err) {
     assigning = false;
     say('assign', project, false, `Could not check: ${err.message}`);

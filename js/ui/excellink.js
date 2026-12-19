@@ -12,7 +12,8 @@ import { linkOf as payLinkOf, LINK_DAYS } from '../engine/payfeed.js';   // v1.1
 const pay = {};   // pid -> { busy, link, err }
 // v1.69.0 (owner, 15 Nov, S3): each link ends after 30, 90 or 180 days, or never; the Admin is told 7 days before
 const DAYS = [[30, '30 days'], [90, '90 days'], [180, '180 days'], [0, 'Never ends']];
-const daysPick = (kind, def) => html`<label class="small">Ends after <select data-days="${kind}">${DAYS.map(([v, t]) => html`<option value="${v}" ${v === def ? 'selected' : ''}>${t}</option>`)}</select></label>`;
+// v1.109.2 (audit CH-B4): a pay link (names and wages) always ends, after 180 days at most
+const daysPick = (kind, def) => html`<label class="small">Ends after <select data-days="${kind}">${DAYS.filter(([v]) => kind !== 'pl' || v).map(([v, t]) => html`<option value="${v}" ${v === def ? 'selected' : ''}>${t}</option>`)}</select></label>`;
 const daysOf = (kind, def) => { const v = document.querySelector(`[data-days="${kind}"]`)?.value; return v == null || v === '' ? def : +v; };
 export const endText = (l, now = Date.now()) => { if (!l?.until) return 'Never ends.'; const d = Math.max(0, Math.ceil((l.until - now) / 864e5)); return `Ends ${when(l.until)} (${d} day${d === 1 ? '' : 's'} left).`; };
 async function callPay(pid, act, days) {

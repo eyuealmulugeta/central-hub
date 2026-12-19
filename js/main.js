@@ -1174,6 +1174,8 @@ async function startCloud() {
       gate('confirm', user);
       return;
     }
+    // v1.109.2 (audit X-M6): ask the browser to keep this site's data (records waiting to be sent) when space runs low
+    try { navigator.storage?.persist?.().catch(() => {}); } catch { /* not offered */ }
     try {
       let allowed;
       try {

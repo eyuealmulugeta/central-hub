@@ -20,6 +20,12 @@ export const fnv = str => {
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
+/* 3.30.0 (owner, 11 Dec, audit FR-B1): each project keeps its own clock: its own tz when Central Hub sends one, else
+   its country's zone (the same list as script 7.88.0 ZONES_), else Addis Ababa. */
+export const ZONES = { ETH: 'Africa/Addis_Ababa', ISR: 'Asia/Jerusalem', DRC: 'Africa/Kinshasa', UAE: 'Asia/Dubai', KEN: 'Africa/Nairobi',
+  DJI: 'Africa/Djibouti', SAU: 'Asia/Riyadh', EGY: 'Africa/Cairo', TZA: 'Africa/Dar_es_Salaam', UGA: 'Africa/Kampala' };
+export const zoneOf = p => (p && p.tz) || (p && ZONES[String(p.cc || '').toUpperCase()]) || 'Africa/Addis_Ababa';
+
 /** Today's date (YYYY-MM-DD) in a time zone, Addis Ababa unless the project says otherwise. */
 export function todayIn(tz = 'Africa/Addis_Ababa', now = new Date()) {
   try {

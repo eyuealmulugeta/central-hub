@@ -25,7 +25,7 @@ import { DIVIDED, stampPlan } from './division.js';
 import { prefs, prefsPath } from './prefs.js';
 import { OWNER_RANKS } from '../engine/evaluation.js';
 import { lostBetween, restore } from '../engine/undo.js';
-import { binEntry, projectEntry, restoreEntry, binExpired, binDays } from '../engine/bin.js';
+import { binEntry, projectEntry, restoreEntry, binExpired, binDays, keptForGood } from '../engine/bin.js';
 import { isLimited, isActive } from '../engine/deployment.js';
 import { claim, sessionPath, newDeviceId, deviceName, isEnded, HEARTBEAT_MS } from '../engine/session.js';
 import { syncCrewPhotos } from './crewphotos.js';
@@ -542,7 +542,7 @@ export const store = {
   /** What has been in the bin longer than its days is erased. Returns how many. */
   purgeBin(now = new Date().toISOString()) {
     if (role !== 'owner' && api) return 0;
-    const old = bin.filter(e => binExpired(e, binDays(global), now));
+    const old = bin.filter(e => !keptForGood(e) && binExpired(e, binDays(global), now));   // v1.109.2 (CH-B1)
     for (const e of old) this.eraseBin(e.id);
     return old.length;
   },

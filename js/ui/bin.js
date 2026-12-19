@@ -4,7 +4,7 @@
 import { html } from './dom.js';
 import { store } from '../core/store.js';
 import { fmtDate } from '../core/util.js';
-import { binList, binDaysLeft, binDays, holds, BIN_DAYS } from '../engine/bin.js';
+import { binList, binDaysLeft, binDays, holds, keptForGood, BIN_DAYS } from '../engine/bin.js';
 
 let notice = '';
 const when = t => { const d = new Date(t); return isNaN(d) ? '' : `${fmtDate(t.slice(0, 10))} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
@@ -15,14 +15,14 @@ export function binPage(c) {
   return html`<div class="side settings">
     <section class="card" id="panel-bin">
       <div class="toolbar"><h2>Recycle bin</h2><span class="muted">${list.length ? `${list.length} deleted item${list.length === 1 ? '' : 's'}` : 'Empty'}</span></div>
-      <p class="muted">Whatever is deleted, on any page, waits here first. Restore puts it back where it was, with what was deleted with it. Each item is erased for good ${days} days after it was deleted.</p>
+      <p class="muted">Whatever is deleted, on any page, waits here first. Restore puts it back where it was, with what was deleted with it. Each item is erased for good ${days} days after it was deleted, except money, pay and staff records and whole projects: those stay until you erase them.</p>
       ${notice ? html`<p class="callout ok" role="status"><b>✓</b> <span>${notice}</span></p>` : ''}
       ${list.length ? html`<div class="table-wrap"><table class="table compact bin-t">
         <thead><tr><th>What</th><th>Page</th><th>Deleted by</th><th>When</th><th class="r">Days left</th><th></th></tr></thead>
         <tbody>${list.map(e => html`<tr>
           <td><b>${e.what}</b>${e.projectName && e.kind !== 'project' ? html` <span class="muted">${e.projectName}</span>` : ''}<span class="muted note">${holds(e)}</span></td>
           <td>${e.page || ''}</td><td>${e.byName || e.by || ''}</td><td class="nowrap">${when(e.at)}</td>
-          <td class="r ${binDaysLeft(e, days) <= 3 ? 'bad' : ''}">${binDaysLeft(e, days)}</td>
+          ${keptForGood(e) ? html`<td class="r muted">Kept</td>` : html`<td class="r ${binDaysLeft(e, days) <= 3 ? 'bad' : ''}">${binDaysLeft(e, days)}</td>`}
           <td class="r nowrap"><button class="btn small primary" data-act="binRestore" data-id="${e.id}">Restore</button>
             <button class="btn ghost small" data-act="removeBin" data-id="${e.id}">Erase</button></td></tr>`)}</tbody>
       </table></div>

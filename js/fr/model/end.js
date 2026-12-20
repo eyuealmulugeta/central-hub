@@ -76,10 +76,14 @@ export function checks(r, profile = {}) {
   const w = (step, text) => out.push({ step, level: 'warn', text });
   if (!r.start.done) w('start', 'Start of day is not confirmed');
   if (!r.crew.done) w('crew', 'Attendance is not done');
-  if (!r.items.filter(itemReady).length) w('work', 'No work done is logged');
+  // 3.28.0 (owner, 12 Dec, reports No. 147-151): a report needs at least one line of work done (or No work today),
+  // and a delivery needs a real material name (not the words "Select material")
+  if (!r.items.filter(itemReady).length) out.push({ step: 'work', level: 'need', text: 'No work done is logged: add what was done today' });
   else if (openPlanned(r).length) w('work', `${plural(openPlanned(r).length, 'planned activity', 'planned activities')} not logged`);
   if (!r.done.equipment) w('equipment', 'Equipment is not ticked');
   if (!r.done.materials) w('materials', 'Materials received is not ticked');
+  const noName = (r.received || []).filter(x => badMaterial(x.name)).length;
+  if (noName) out.push({ step: 'materials', level: 'need', text: `${plural(noName, 'delivery', 'deliveries')} without the material's name` });
   if (!r.safety.done) w('safety', 'Safety and delays is not ticked');
   if (r.safety.incident && !String(r.safety.note || '').trim()) w('safety', 'The incident has no description');
   const noParty = r.delays.filter(d => d.cause && !d.party).length;
@@ -94,6 +98,9 @@ export function checks(r, profile = {}) {
   if (!profile.sig || !r.signed) out.push({ step: 'sign', level: 'need', text: profile.sig ? 'Tap your signature below' : 'Sign the report below' });
   return out;
 }
+
+/** 3.28.0: a delivery name that is empty or only the words of a picker ("Select material"). */
+export const badMaterial = name => !String(name || '').trim() || /^(select|choose|pick)\b/i.test(String(name).trim());
 
 export const canSend = list => !list.some(x => x.level === 'need');
 

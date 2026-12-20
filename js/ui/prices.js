@@ -6,6 +6,7 @@ import { uid } from '../core/util.js';
 import { html, options, field } from './dom.js';
 import * as fieldsetup from './fieldsetup.js';
 import * as fieldprojects from './fieldprojects.js';
+import { fold } from './fold.js';
 import * as fieldusers from './fieldusers.js';
 import * as directory from './directory.js';   // v0.45.0: the Manpower Directory, also a tab of People and access
 import { binPage, binActions, binChanges, purgeOld } from './bin.js';
@@ -67,15 +68,15 @@ const PAGE_NAME = Object.fromEntries(GRANTABLE);
 // be unfolded and nothing moves when a value is changed.
 /** All the text of a Settings page, every tab of it, for the search (one tab is on screen at a time). Put back as it was. */
 export function indexText(c) {
-  const keep = { projTab, accTab, linkTab };
+  const keep = { projTab, accTab };
   const parts = [];
-  const tabs = getSection() === 'prices' ? ['projTab', PROJ_TABS.map(t => t[0])] : getSection() === 'access' ? ['accTab', ['manpower', 'people', 'crew', 'perms', 'you', 'problems']] : getSection() === 'links' ? ['linkTab', ['field', 'projects', 'import']] : null;
+  const tabs = getSection() === 'prices' ? ['projTab', PROJ_TABS.map(t => t[0])] : getSection() === 'access' ? ['accTab', ['manpower', 'people', 'crew', 'perms', 'you', 'problems']] : null;
   try {
     for (const k of tabs ? tabs[1] : [null]) {
-      if (tabs) ({ projTab, accTab, linkTab } = { ...keep, [tabs[0]]: k });
+      if (tabs) ({ projTab, accTab } = { ...keep, [tabs[0]]: k });
       parts.push(String(render(c)));
     }
-  } finally { ({ projTab, accTab, linkTab } = keep); }
+  } finally { ({ projTab, accTab } = keep); }
   return parts.join(' ');
 }
 // v1.39.0: the exchange rates are a box of Company details
@@ -88,7 +89,6 @@ let projTab = 'basics';
 let accTab = 'perms';   // v1.47.0: Manpower and People moved to People & Access
 let accScope = 'pos';     // v0.29.0: the Access rules tab shows a tier, a position or a person
 let accPick = '';
-let linkTab = 'field';
 let who = null;                 // the email of the person open on the People tab
 const tabStrip = (list, now, act) => html`<div class="emp-tabs set-tabs" role="tablist">${list.map(([k, label, n]) => html`
   <button type="button" role="tab" class="tab ${now === k ? 'on' : ''}" data-act="${act}" data-t="${k}" aria-selected="${now === k ? 'true' : 'false'}">${label}${n ? html` <span class="badge">${n}</span>` : ''}</button>`)}</div>`;
@@ -599,11 +599,38 @@ const projectBar = (c, what) => html`
 
 
 /** Field Report and import: the connection (three steps) and the data pack, one tab each. */
+/** v1.110.0: one page for Field Report and import: a status line, then folding cards in the order of the work. */
 function linksPage(c) {
-  return html`<div class="side settings">
+  const { project, ws } = c;
+  const fs = fieldsetup.parts(c);
+  const fp = fieldprojects.parts();
+  const ok = fieldsetup.connected(project);
+  const lastReport = (ws.reports || []).filter(r => r.source === 'field' && r.date).map(r => r.date).sort().pop();
+  const problem = fieldsetup.lastProblem(project) || fp.lastProblem;
+  const cal = companyCalendar(c.global, store.projects);
+  const own = ownWeekOf(project, cal);
+  const days = own ? project.workDays || [] : cal.workDays;
+  const offs = ownOffOf(project, cal).length;
+  return html`<div class="side settings links-page">
     ${projectBar(c, 'Field Report and import for')}
-    ${tabStrip([['field', 'Field Report'], ['projects', 'All projects'], ['import', 'Import data', pack ? 1 : 0]], linkTab, 'linkTab')}
-    ${linkTab === 'import' ? html`<section class="card set-box" id="panel-import">${importBody(c)}</section>` : linkTab === 'projects' ? fieldprojects.body() : fieldsetup.body(c)}
+    <p class="fr-status" role="status">
+      <span class="${ok ? 'ok' : 'bad'}"><b>${ok ? '✓' : '✗'}</b> ${ok ? 'Connected' : 'Not connected'}</span>
+      <span>${project.fieldSetupAt ? `Lists sent ${project.fieldSetupAt}` : 'Lists not sent yet'}</span>
+      <span>${lastReport ? `Last report ${fmtFull(lastReport)}` : 'No report received yet'}</span>
+      <span class="${problem ? 'bad' : 'muted'}">${problem || 'No errors'}</span>
+    </p>
+    ${fold({ id: 'panel-field', title: '1. Connection', fact: fs.connectFact, first: true }, fs.connect)}
+    ${fold({ id: 'panel-people', title: '2. Projects and people', fact: fs.listsFact }, html`${fs.lists}${fp.sync}${fp.why}`)}
+    ${fold({ id: 'panel-days', title: '3. Work days and cutoff', fact: `${days.length} days · cutoff 18:00`, info: 'The working week and holidays come from the company calendar and the exceptions of this project. The report times are fixed in the Field Report script.' }, html`
+      <p>${project.name} works ${days.map(d => WEEKDAYS[d]).join(', ')}${own ? ' (its own week)' : ' (the company week)'}${offs ? ` · ${offs} own day${offs === 1 ? '' : 's'} off` : ''}.</p>
+      <p>Reports: reminders at 17:00, 17:30 and 18:00; cutoff 18:00.</p>
+      <div class="actions left"><a class="btn" href="#company">Change in Company details</a></div>`)}
+    ${fold({ id: 'panel-drive', title: '4. Drive archive and naming', fact: `date_country_${project.fieldCode || 'code'}_number.pdf`, info: 'A report file is named date, country, project code and report number.' }, fp.tidy)}
+    ${fold({ id: 'panel-import', title: '5. Import', fact: pack ? 'A data pack is waiting' : 'Data pack from Excel', force: !!(pack || packNotice) }, html`${importBody(c)}${fs.remove}`)}
+    ${fold({ id: 'panel-notify', title: '6. Notifications', fact: 'Per person' }, html`
+      <p>In Central Hub: each person chooses in My settings, Notifications I get. In Field Report: Me, Notifications I get.</p>
+      <div class="actions left"><a class="btn" href="#mine">Open My settings</a></div>`)}
+    ${fold({ id: 'panel-advanced', title: '7. Advanced and maintenance', fact: 'Renumber · script help' }, html`${fp.renumber}${fs.script}${fs.missing}`)}
   </div>`;
 }
 
@@ -859,7 +886,6 @@ export const actions = {
   setTheme(el) { try { localStorage.setItem('sf:theme', el.dataset.t); } catch { /* this visit only */ } globalThis.applyTheme?.(); },
   async askNotify() { try { await Notification.requestPermission(); } catch { /* the browser says no */ } store.notify(); },
   signOutHere() { store.signOut(); },
-  linkTab(el) { linkTab = el.dataset.t; },
   pickUser(el) { who = el.dataset.id; },
   /** From the Permissions table: open the person on the People tab. */
   openUser(el) { who = el.dataset.id; accTab = 'people'; },

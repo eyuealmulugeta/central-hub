@@ -2362,3 +2362,19 @@ button.ph.ph-add { font: inherit; color: var(--muted); background: none; }
 .np .np-dot.on::after { left: 16px; }
 .np .np-lock { display: block; margin: 0 0 6px auto; }
 .np .np-q { margin: 6px 0; }
+
+/* v1.110.0: folding cards and the (i) icon of the Settings pages */
+.fr-status { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 0; padding: 9px 14px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.links-page .fold { overflow: visible; padding: 0; }
+.fold > summary { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px 16px; cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: '▸'; color: var(--muted); }
+.fold[open] > summary::before { content: '▾'; }
+.fold-title { font-weight: 600; }
+.fold-fact { margin-left: auto; font-size: 12px; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.fold-body { padding: 0 16px 14px; overflow-x: auto; }
+.tipw { display: inline-block; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+.tipw .info { width: 18px; height: 18px; padding: 0; border: 1px solid var(--muted); border-radius: 50%; background: none; color: var(--muted); font: italic 700 11px/1 Georgia, serif; cursor: help; }
+.tip { display: none; position: absolute; z-index: 20; left: 12px; right: 12px; max-width: 460px; margin-top: 14px; padding: 9px 11px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 12px; font-weight: 400; line-height: 1.45; white-space: normal; }
+.tipw:hover .tip, .tipw:focus-within .tip, .tipw.open .tip { display: block; }
+.fold-body { position: relative; }

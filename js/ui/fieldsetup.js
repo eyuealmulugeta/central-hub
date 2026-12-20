@@ -7,6 +7,7 @@ import { fieldConfig, fieldServer, buildSetup, sendSetup, fetchSetup, countsOf, 
 import { todayISO } from '../core/util.js';
 import { tell } from '../core/image.js';
 import { html } from './dom.js';
+import { tip } from './fold.js';
 import { toTrash } from '../engine/trash.js';
 import { titleOf } from '../engine/titles.js';
 
@@ -46,8 +47,11 @@ const checklist = lines => html`<ul class="checks">${lines.map(l => html`
 /** The people linked to the project in Central Hub, as the check wants them. */
 const linkedOf = project => store.users.filter(u => (u.projects || []).includes(project.id)).map(u => ({ email: u.email, name: u.name || '', role: u.role, title: titleOf(u) }));
 
-/** The connection to Field Report, in three steps: fill in and save, send the lists, set up the script. */
-export function body(c) {
+/** The last failed answer of a button of this project (since the app was opened), or ''. */
+export const lastProblem = project => Object.values(said).find(r => r && r.projectId === project.id && !r.ok)?.text || '';
+
+/** The pieces of the Field Report connection, for the folding cards of "Field Report and import". */
+export function parts(c) {
   const { project, ws } = c;
   if (draft.pid && draft.pid !== project.id) { draft = {}; clash = null; }   // what was typed for another project is never shown on this one
   const cfg = fieldConfig.get();
@@ -56,11 +60,11 @@ export function body(c) {
   const plan = countsOf(buildSetup({ ...c, people: store.users }, c.today));
   const conn = mine('connect', project), sent = mine('send', project), script = mine('script', project), assigned = mine('assign', project);
   const ready = !!((viaServer() || ((cfg.url || draft.url) && (cfg.key || draft.key))) && shownCode(project));
-  return html`
-    <div class="set-cols">
-      <section class="card set-box" id="panel-field">
-        <h3>1. Connect <span class="muted">${summary(project)}</span></h3>
-        <label>Code of ${project.name} in Field Report${project.fieldLabel ? html` <span class="muted">linked to "${project.fieldLabel}"</span>` : ''}
+  return {
+    connectFact: summary(project),
+    listsFact: `${plan.tasks} task${plan.tasks === 1 ? '' : 's'} · ${plan.linked} linked`,
+    connect: html`
+        <label>Code of ${project.name} in Field Report ${tip(viaServer() ? 'The code belongs to this project. The Field Report web app link and manager key are kept on the Central Hub server (Google Secret Manager), never in a browser: nothing else to fill in here.' : 'The code belongs to this project. The URL and key are the same for every project and stay in this browser, not in the shared database.', 'About the code')}${project.fieldLabel ? html` <span class="muted">linked to "${project.fieldLabel}"</span>` : ''}
           <input data-chg="fieldDraft" data-f="code" data-fk="fr-code" value="${shownCode(project)}" placeholder="e.g. MJO"></label>
         ${viaServer() ? '' : html`<label>Field Report web app URL
           <input data-chg="fieldDraft" data-f="url" data-fk="fr-url" value="${draft.url ?? cfg.url ?? ''}" placeholder="Paste the link ending in /exec"></label>
@@ -74,14 +78,9 @@ export function body(c) {
         </div>
         ${connecting ? html`<p class="muted">Asking Field Report…</p>` : ''}
         ${conn ? html`${callout(conn)}${conn.lines ? checklist(conn.lines) : ''}` : ''}
-        ${ready || conn ? '' : html`<p class="muted">${viaServer() ? 'Enter the code' : 'Fill in the three boxes'}, then press the button. It saves ${viaServer() ? 'it' : 'them'} and checks the whole link.</p>`}
-        <p class="muted">${viaServer() ? 'The code belongs to this project. The Field Report web app link and manager key are kept on the Central Hub server (Google Secret Manager), never in a browser: nothing else to fill in here.' : 'The code belongs to this project. The URL and key are the same for every project and stay in this browser, not in the shared database.'}</p>
-      </section>
-
-      <div class="set-stack">
-        <section class="card set-box">
-          <h3>2. Send the lists <span class="muted">${project.fieldSetupAt ? `last sent ${project.fieldSetupAt}` : 'not sent yet'}</span></h3>
-          <p class="muted">Sends this project's open tasks (with who each is given to), payment milestones, team, trades and the people linked to it. Send again after changing any of them.</p>
+        ${ready || conn ? '' : html`<p class="muted">${viaServer() ? 'Enter the code' : 'Fill in the three boxes'}, then press the button. It saves ${viaServer() ? 'it' : 'them'} and checks the whole link.</p>`}`,
+    lists: html`
+          <h3>This project <span class="muted">${project.fieldSetupAt ? `lists last sent ${project.fieldSetupAt}` : 'lists not sent yet'}</span></h3>
           <ul class="plain">
             <li>${plan.tasks} open task${plan.tasks === 1 ? '' : 's'}, ${plan.milestones} milestone${plan.milestones === 1 ? '' : 's'}, ${plan.people} ${plan.people === 1 ? 'person' : 'people'} on the team, <b>${plan.linked}</b> linked by email</li>
             ${plan.tasks ? '' : html`<li class="bad">No open task in the Schedule, so Field Report has nothing to report against. Add the tasks under Overview, Schedule first.</li>`}
@@ -91,16 +90,14 @@ export function body(c) {
           <div class="actions left">
             <button class="btn primary" type="button" data-act="sendSetup" ${sending ? 'disabled' : ''}>${sending ? 'Sending…' : 'Send lists to Field Report'}</button>
             <button class="btn" type="button" data-act="checkSetup" ${sending ? 'disabled' : ''} title="Asks Field Report what it holds for this project, without sending anything">Check what Field Report holds</button>
+            ${tip("Send lists sends this project's open tasks (with who each is given to), payment milestones, team, trades and the people linked to it. Send again after changing any of them. Check asks what Field Report holds, without sending anything.", 'About sending the lists')}
           </div>
           ${sent ? callout(sent) : ''}
-          <h3>Who sees it in Field Report</h3>
-          <p class="muted">A person sees the project in Field Report when their email is in its linked list, and Send lists puts the people linked here (the ${plan.linked} above) there. Nothing else gives access. After sending, ask Field Report why each person can or cannot see it.</p>
+          <h3>Who sees it in Field Report ${tip('A person sees the project in Field Report when their email is in its linked list, and Send lists puts the people linked here there. Nothing else gives access. After sending, check why each person can or cannot see it.', 'About who sees it')}</h3>
           <div class="actions left"><button class="btn" type="button" data-act="whyField" ${assigning ? 'disabled' : ''}>${assigning ? 'Asking…' : 'Check who can see it'}</button></div>
-          ${assigned ? html`${callout(assigned)}${assigned.lines ? checklist(assigned.lines) : ''}` : ''}
-        </section>
-
-        <section class="card set-box">
-          <h3>3. The script in Field Report <span class="muted">once, by you</span></h3>
+          ${assigned ? html`${callout(assigned)}${assigned.lines ? checklist(assigned.lines) : ''}` : ''}`,
+    script: html`
+          <h3>The script in Field Report <span class="muted">once, by you</span></h3>
           <ol class="steps-list">
             <li>Open <b>script.google.com</b> and open the Field Report project.</li>
             <li>Click <b>+</b> next to Files, choose <b>Script</b>, name it <b>export</b>. Delete what is in it, click <button class="btn small" type="button" data-act="copyExport">Copy the export file</button> here, paste into it, press Ctrl+S.</li>
@@ -108,17 +105,15 @@ export function body(c) {
             <li>Click <b>Deploy</b>, <b>Manage deployments</b>, the pencil, set <b>Version</b> to <b>New version</b>, then <b>Deploy</b>. The link stays the same.</li>
           </ol>
           ${script ? callout(script) : ''}
-          <p class="muted">If searching <b>exportReports_</b> already finds three lines in doPost, only paste the export file. Never paste the lines twice. Then press "Check the connection" in step 1: it tells you whether the script is in place.</p>
-        </section>
-      </div>
-    </div>
-    <section class="card set-box">
-      <h3>4. If Field Report does not have this project <span class="muted">the message "no project with the code …"</span></h3>
-      <p class="muted">From Field Report 7.21.0 projects are created and changed from Central Hub only. Open the <b>All projects</b> tab above: give this project its code in step 1 (and its country there), then press <b>Sync all projects now</b>. It is created in Field Report with the name, client, site, activities, working week, non-working dates and who sees it that you set here. Switch on <b>Keep Field Report in step automatically</b> and every later change follows by itself.</p>
-      <p class="muted">If the project exists in Field Report under another code, correct the code in step 1 instead. A script older than 7.21.0 still needs the project added in the Field Report app (<b>+ Add project</b>, then <b>Publish my projects to the team</b>, tapped twice).</p>
-    </section>
+          <p class="muted">If searching <b>exportReports_</b> already finds three lines in doPost, only paste the export file. Never paste the lines twice. Then press "Check the connection" under 1. Connection: it tells you whether the script is in place.</p>`,
+    missing: html`
+      <h3>If Field Report does not have this project <span class="muted">the message "no project with the code …"</span></h3>
+      <p class="muted">From Field Report 7.21.0 projects are created and changed from Central Hub only. Give this project its code under <b>1. Connection</b> (and its country under <b>2. Projects and people</b>), then press <b>Sync all projects now</b>. It is created in Field Report with the name, client, site, activities, working week, non-working dates and who sees it that you set here. Switch on <b>Keep Field Report in step automatically</b> and every later change follows by itself.</p>
+      <p class="muted">If the project exists in Field Report under another code, correct the code under 1. Connection instead. A script older than 7.21.0 still needs the project added in the Field Report app (<b>+ Add project</b>, then <b>Publish my projects to the team</b>, tapped twice).</p>`,
+    remove: html`
     ${ws.reports.some(r => r.source === 'field') ? html`
-      <div class="actions left"><button class="btn danger" type="button" data-act="clearField" title="For reports pulled into the wrong project">Remove all Field Report imports from this project</button></div>` : ''}`;
+      <div class="actions left"><button class="btn danger" type="button" data-act="clearField" title="For reports pulled into the wrong project">Remove all Field Report imports from this project</button></div>` : ''}`,
+  };
 }
 
 // The same three lines as Field Report's own main script: each checks who is asking before it answers.

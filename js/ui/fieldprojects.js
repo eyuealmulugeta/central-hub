@@ -13,6 +13,7 @@ import { fieldProjectOf, fingerprint, countryOf } from '../engine/fieldproject.j
 import { tell } from '../core/image.js';
 import { todayISO } from '../core/util.js';
 import { html } from './dom.js';
+import { tip } from './fold.js';
 
 const AUTO_KEY = 'sf:fieldsync';
 const SIG_KEY = 'sf:fieldsync-sig';
@@ -40,7 +41,7 @@ const inputs = () => ({ projects: store.projects, users: store.users, regions: s
 
 async function run(dry) {
   if (busy) return;
-  if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (Field Report tab, step 1).'); return; }
+  if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (under 1. Connection).'); return; }
   if (!dry && store.readOnly) { say(false, 'An Executive Partner cannot change anything.'); return; }
   busy = true; said = null; store.notify();
   try {
@@ -90,14 +91,16 @@ export function autoSync() {
   }, 6000);
 }
 
-export function body() {
+/** The all-projects work, as pieces for the folding cards of "Field Report and import". */
+export function parts() {
   const auto = autoOn();
   const rows = table?.rows || [];
   const country = id => { const p = store.projects.find(x => x.id === id); return p ? countryOf(p, store.global.regions) : ''; };
-  return html`
-    <section class="card set-box">
-      <h3>All projects, the same in Field Report <span class="muted">Central Hub is the source</span></h3>
-      <p class="muted">What is set for a project here (name, client, site, activities, working week, non-working dates, on hold) is created or changed in Field Report's list of projects, which the Field Report app shows on the desktop and on phones. Change it here, not there. Field Report keeps its own working hours, report day and coordinates. Who sees a project there is the people linked to it here (their email goes in its linked list): nothing else gives access.</p>
+  const lastProblem = said && !said.ok ? said.text : '';
+  return {
+    lastProblem,
+    sync: html`
+      <h3>All projects ${tip('What is set for a project here (name, client, site, activities, working week, non-working dates, on hold) is created or changed in Field Report\'s list of projects, which the Field Report app shows on the desktop and on phones. Change it here, not there. Field Report keeps its own working hours, report day and coordinates. Who sees a project there is the people linked to it here (their email goes in its linked list): nothing else gives access. Central Hub is the source.', 'About keeping all projects the same')}</h3>
       <div class="actions left">
         <button class="btn" type="button" data-act="compareProjects" ${busy ? 'disabled' : ''}>${busy ? 'Working…' : 'Compare with Field Report'}</button>
         <button class="btn primary" type="button" data-act="syncProjects" ${busy ? 'disabled' : ''}>Sync all projects now</button>
@@ -123,8 +126,9 @@ export function body() {
         <h3>In Field Report only</h3>
         <p class="muted">Field Report has these projects, but no project here uses their code. Nothing is removed unless you ask.</p>
         <ul class="list">${table.extra.map(x => html`<li class="split"><span><b>${x.code}</b> ${x.name || ''}</span><button class="btn ghost small" type="button" data-act="removeFromField" data-code="${x.code}">Remove from Field Report</button></li>`)}</ul>` : ''}
-      <h3>Why can this email see which projects?</h3>
-      <p class="muted">Type a Google email to see, for every project, whether Field Report shows it to that person and why. A person who sees a project that is not theirs, or none of theirs, is explained here.</p>
+      <p class="muted">Removing a project from Field Report takes it off the shared list only. Its Drive folders and reports stay. The last project cannot be removed.</p>`,
+    why: html`
+      <h3>Why can this email see which projects? ${tip('Type a Google email to see, for every project, whether Field Report shows it to that person and why. A person who sees a project that is not theirs, or none of theirs, is explained here.', 'About this check')}</h3>
       <form data-form="whoCheck" class="entry">
         <input type="email" name="email" value="${who.email}" placeholder="name@gmail.com" required aria-label="Email to check" class="wide">
         <button class="btn">Check this email</button>
@@ -136,7 +140,8 @@ export function body() {
           <td><b>${r.code}</b> ${r.name || ''}</td><td>${r.status || ''}</td><td>${r.inLinked ? 'In it' : r.hasLinked ? 'Not in it' : 'Empty'}</td>
           <td><span class="chip ${r.visible ? (e.tone === 'warn' ? 'warn' : 'ok') : ''}">${r.visible ? 'Yes' : 'No'}</span></td><td class="${e.tone === 'warn' ? 'bad' : 'muted'}">${e.text}</td></tr>`; })}</tbody>
       </table>` : ''}
-      <p class="muted">Removing a project from Field Report takes it off the shared list only. Its Drive folders and reports stay. The last project cannot be removed.</p>
+`,
+    renumber: html`
       <h3>Renumber past reports <span class="muted">once, by working days</span></h3>
       <p class="muted">Report numbers now count every working day, with or without a report; only the project's days off (working week and non-working dates) are skipped. This gives past reports the same numbers: the first report keeps its number. Their PDFs and photo folders in Drive are renamed and phones show the new numbers. The text inside an old PDF keeps its old number; the PDF button on Reports makes it with the new one.</p>
       <div class="actions left">
@@ -146,6 +151,8 @@ export function body() {
       ${(renum?.plans || []).map(p => html`<p><b>${p.code}</b> ${p.name}: ${p.plan.filter(x => x.from !== x.to).length} of ${p.plan.length} change${p.files != null ? html` · <span class="ok">${p.files} file${p.files === 1 ? '' : 's'} renamed in Drive</span>` : ''}</p>
         <table class="table compact"><thead><tr><th>Date</th><th class="r">Now</th><th class="r">New</th></tr></thead>
         <tbody>${p.plan.map(x => html`<tr><td>${x.date}</td><td class="r">${x.from}</td><td class="r">${x.from === x.to ? x.to : html`<b>${x.to}</b>`}</td></tr>`)}</tbody></table>`)}
+`,
+    tidy: html`
       <h3>Tidy the Drive folders <span class="muted">once</span></h3>
       <p class="muted">One main folder "Amistad Prefab": a folder per project (code and name) with Daily reports by year and month, Photos, Videos and Spotlight; the apps' own files go to _system. Moving keeps every file's link. First show the list, check it, then move.</p>
       <div class="actions left">
@@ -162,8 +169,8 @@ export function body() {
       </div>
       ${chMove ? html`<p>${chMove.dry ? (chMove.steps.length ? `${chMove.steps.length} step${chMove.steps.length === 1 ? '' : 's'} to do:` : 'Nothing to move.') : html`<span class="ok">Moved.</span>${chMove.more ? ' Some is left: press both buttons again.' : ''}`}</p>
         ${chMove.steps.length ? html`<ul>${chMove.steps.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-        ${chMove.left?.length ? html`<p class="muted">Left as they are: ${chMove.left.join(', ')}</p>` : ''}` : ''}
-    </section>`;
+        ${chMove.left?.length ? html`<p class="muted">Left as they are: ${chMove.left.join(', ')}</p>` : ''}` : ''}`,
+  };
 }
 
 export const submits = {
@@ -171,7 +178,7 @@ export const submits = {
   async whoCheck(fd) {
     const email = String(fd.get('email') || '').trim().toLowerCase();
     who = { email, rows: null, error: '' };
-    if (!configured()) { who.error = 'Fill in the Field Report web app URL and manager key first (Field Report tab, step 1).'; store.notify(); return false; }
+    if (!configured()) { who.error = 'Fill in the Field Report web app URL and manager key first (under 1. Connection).'; store.notify(); return false; }
     try { who.rows = await linkCheck(email); }
     catch (err) { who.error = err.message; }
     store.notify();
@@ -210,7 +217,7 @@ export const actions = {
   },
   async renumGo() {
     if (busy || !renum) return;
-    if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (Field Report tab, step 1).'); return; }
+    if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (under 1. Connection).'); return; }
     if (store.readOnly) { say(false, 'An Executive Partner cannot change anything.'); return; }
     const n = renum.plans.reduce((a, p) => a + p.plan.filter(x => x.from !== x.to).length, 0);
     if (!confirm(`Renumber ${n} past reports?\n\nTheir PDFs in Drive get the new numbers and the reports here and on phones show them. This is meant to be done once.`)) return;
@@ -229,7 +236,7 @@ export const actions = {
   },
   async movePlan() {
     if (busy) return;
-    if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (Field Report tab, step 1).'); return; }
+    if (!configured()) { say(false, 'Fill in the Field Report web app URL and manager key first (under 1. Connection).'); return; }
     busy = true; store.notify();
     try { move = await driveMoveField(true); said = null; }
     catch (err) { say(false, err.message); }

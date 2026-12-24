@@ -468,9 +468,9 @@ export const store = {
     return res.text();
   },
   /** v1.111.0 (R4): the complete copy (every record), as the zipped file itself. */
-  async serverFullFile() {
+  async serverFullFile(kind = 'full') {
     if (!api?.idToken) throw new Error('Not signed in to the cloud.');
-    const res = await fetch(`${SERVER_BACKUP_URL}?full=1`, { headers: { Authorization: `Bearer ${await api.idToken()}` } });
+    const res = await fetch(`${SERVER_BACKUP_URL}?${kind === 'field' ? 'field' : 'full'}=1`, { headers: { Authorization: `Bearer ${await api.idToken()}` } });
     if (!res.ok) throw new Error((await res.text()) || `The server answered ${res.status}.`);
     return res.blob();
   },

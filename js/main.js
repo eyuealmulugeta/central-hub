@@ -888,6 +888,16 @@ async function weeklyBackup() {
     prefs.set(BACKUP_LAST, Date.now());
   } catch { /* tried again at the next check */ }
 }
+// v1.113.0 (R4 step 3): the second place is the Admin's external disk. The app knows only when the files were downloaded.
+const DISK_LAST = 'sf:disk-last', DISK_TOLD = 'sf:disk-told', DISK_EVERY = 30 * 864e5;
+export const diskText = (last, now = Date.now()) => (!last ? 'External disk: no copy downloaded yet. Do it once a month.'
+  : `External disk: files last downloaded ${new Date(last).toLocaleDateString()}.${now - last > DISK_EVERY ? ' More than a month ago: download them again.' : ''}`);
+function diskReminder() {
+  if (!store.cloud || !store.isAdmin || !store.isPrimary || store.readOnly || !store.settled) return;
+  if (Date.now() - (+prefs.get(DISK_LAST) || 0) < DISK_EVERY || Date.now() - (+prefs.get(DISK_TOLD) || 0) < 864e5) return;
+  prefs.set(DISK_TOLD, Date.now());
+  toast('Monthly copy for your external disk: Settings, Backup, Download the complete copy.');
+}
 const backupLine = () => {
   const last = +prefs.get(BACKUP_LAST) || 0;
   return last ? `Last weekly copy to Drive: ${new Date(last).toLocaleString()}. The next one is made by itself a week later, when you have Central Hub open.` : 'No weekly copy yet. Once the web app link and secret are set, Central Hub saves a full copy to Drive by itself once a week, while you have it open.';
@@ -907,7 +917,7 @@ document.addEventListener('click', e => {
   $('#bk-reset').hidden = store.cloud;
   $('#bk-last').textContent = store.cloud && store.isAdmin ? backupLine() : '';
   $('#bk-server').hidden = !(store.cloud && store.isAdmin);   // v1.46.0 (QA B1)
-  if (store.cloud && store.isAdmin) serverLine();
+  if (store.cloud && store.isAdmin) { serverLine(); $('#bk-disk').textContent = diskText(+prefs.get(DISK_LAST) || 0); }
   status('');
   $('#dlg-backup').showModal();
 });
@@ -915,9 +925,11 @@ document.addEventListener('click', e => {
 export const serverText = s => {
   const base = 'The server makes a full copy by itself once a week (the 8 latest are kept), including the logs. Download one and use Import JSON to restore it.';
   const full = s?.fullAt ? ` Complete copy (every record, also site reports and signed files): ${new Date(s.fullAt).toLocaleString()}, ${s.records} records. The first one of each year is kept for good.` : ' The complete copy is not made yet: the server makes it tonight.';   // v1.111.0 (R4)
-  if (!s?.at) return `No server copy yet. ${base}${full}`;
+  const field = s?.fieldAt ? ` Field Report settings (no keys or passwords): ${new Date(s.fieldAt).toLocaleString()}.` : ' Field Report settings: not saved yet.';
+  const worse = s?.fieldError ? ` Their last try failed: ${s.fieldError}` : '';
+  if (!s?.at) return `No server copy yet. ${base}${full}${field}${worse}`;
   const fail = s.error ? ` The last try failed on ${new Date(s.failedAt).toLocaleString()}: ${s.error}` : '';
-  return `Last server copy: ${new Date(s.at).toLocaleString()} (${s.projects} projects, ${Math.round(s.bytes / 1024)} KB).${fail} ${base}${full}`;
+  return `Last server copy: ${new Date(s.at).toLocaleString()} (${s.projects} projects, ${Math.round(s.bytes / 1024)} KB).${fail} ${base}${full}${field}${worse}`;
 };
 async function serverLine() { $('#bk-server-line').textContent = serverText(await store.serverBackup()); }
 $('#bk-server-get').addEventListener('click', async () => {
@@ -925,10 +937,16 @@ $('#bk-server-get').addEventListener('click', async () => {
   try { const text = await store.serverBackupFile(); downloadText(`central-hub-server-${JSON.parse(text).exportedAt?.slice(0, 10) || stamp()}.json`, text, 'application/json'); status('Server copy downloaded.'); }
   catch (err) { status(`Not downloaded: ${err.message}`); }
 });
-$('#bk-full-get').addEventListener('click', async () => {   // v1.111.0 (R4)
+$('#bk-full-get').addEventListener('click', async () => {   // v1.111.0 (R4); v1.113.0: with the Field Report settings
   status('Downloading the complete copy…');
-  try { downloadText(`central-hub-full-${((await store.serverBackup())?.fullAt || '').slice(0, 10) || stamp()}.ndjson.gz`, await store.serverFullFile(), 'application/gzip'); status('Complete copy downloaded. It holds pay and HR records: keep it in a safe place.'); }
-  catch (err) { status(`Not downloaded: ${err.message}`); }
+  try {
+    const s = (await store.serverBackup()) || {};
+    downloadText(`central-hub-full-${(s.fullAt || '').slice(0, 10) || stamp()}.ndjson.gz`, await store.serverFullFile(), 'application/gzip');
+    if (!s.fieldFile) { status('The Central Hub file is downloaded. The Field Report settings are not saved yet, so there is only one file.'); return; }
+    downloadText(s.fieldFile.split('/').pop(), await store.serverFullFile('field'), 'application/gzip');
+    prefs.set(DISK_LAST, Date.now()); $('#bk-disk').textContent = diskText(Date.now());
+    status('Two files downloaded: Central Hub and the Field Report settings. Move both to your external disk now. They hold pay and HR records.');
+  } catch (err) { status(`Not everything was downloaded: ${err.message}`); }
 });
 $('#bk-server-now').addEventListener('click', async () => {
   status('Making a server copy (up to a few minutes)…');
@@ -1030,6 +1048,7 @@ function start() {
     });
     // the weekly full copy: checked a minute after start, then every 6 hours
     setTimeout(weeklyBackup, 60_000);
+    setTimeout(diskReminder, 90_000);
     setInterval(weeklyBackup, 6 * 3600_000);
     const quick = async () => {
       if (!document.hidden && ctx && route() === 'reports') { try { await reports.autoPull(true); } catch { /* shown by the next full check */ } }

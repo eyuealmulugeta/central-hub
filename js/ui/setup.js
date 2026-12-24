@@ -91,7 +91,7 @@ export const actions = {
       const target = (focus && document.querySelector(focus)) || (click && document.querySelector(click));
       if (target) {
         if (click && !focus) target.click();
-        else target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        else { if (target.tagName === 'DETAILS') target.open = true; target.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       } else if (++tries < 12 && (focus || click)) setTimeout(settle, 150);
     };
     if (focus || click) setTimeout(settle, 250);

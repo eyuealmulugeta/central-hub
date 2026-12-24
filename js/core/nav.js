@@ -72,7 +72,7 @@ const quickHub = { id: 'quick', label: 'Quick', icon: 'apps', tabs: ['quick'] };
 const team = [
   { id: 'discuss', label: 'Discuss', icon: 'discuss', tabs: ['discuss'], team: true },
   { id: 'meetings', label: 'Meetings', icon: 'meetings', tabs: ['meetings'], team: true },
-  { id: 'settings', label: 'Settings', icon: 'prices', tabs: ['mine', 'apps', 'prices', 'access', 'company', 'links', 'bin'], team: true },
+  { id: 'settings', label: 'Settings', icon: 'prices', tabs: ['mine', 'company', 'prices', 'access', 'links', 'apps', 'bin'], team: true },
 ];
 
 // v1.22.2 (owner, 8 Nov: "in trading, installation settings, apps and features not related to trading should not be seen")

@@ -6,7 +6,7 @@ import { uid } from '../core/util.js';
 import { html, options, field } from './dom.js';
 import * as fieldsetup from './fieldsetup.js';
 import * as fieldprojects from './fieldprojects.js';
-import { fold } from './fold.js';
+import { fold, tip } from './fold.js';
 import * as fieldusers from './fieldusers.js';
 import * as directory from './directory.js';   // v0.45.0: the Manpower Directory, also a tab of People and access
 import { binPage, binActions, binChanges, purgeOld } from './bin.js';
@@ -100,8 +100,7 @@ function tradeBudgetBox(c) {
   const shown = [...new Set([...lines.map(l => l.trade), ...team])];
   const add = tradeChoices().filter(t => !shown.some(x => x.toLowerCase() === t.toLowerCase()));
   const b = t => (p.tradeBudgets || {})[t] || {};
-  return html`<p class="muted small">Leave a trade empty to keep it on the one labour line. The actual comes from the approved daily reports at the trade's day pay (Manpower Directory).</p>
-    <table class="table compact"><thead><tr><th>Trade</th><th class="r">Man-days</th><th class="r">Amount</th><th class="r">So far</th></tr></thead>
+  return html`<table class="table compact"><thead><tr><th>Trade</th><th class="r">Man-days</th><th class="r">Amount</th><th class="r">So far</th></tr></thead>
     <tbody>${shown.map(t => { const l = lines.find(x => x.trade === t); return html`<tr><td>${t}</td>
       <td class="r"><input class="price" type="number" min="0" step="any" data-chg="tradeBudget" data-t="${t}" data-f="days" value="${b(t).days || ''}" aria-label="Man-days for ${t}"></td>
       <td class="r"><input class="price" type="number" min="0" step="any" data-chg="tradeBudget" data-t="${t}" data-f="amount" value="${b(t).amount || ''}" aria-label="Amount for ${t}"></td>
@@ -109,20 +108,19 @@ function tradeBudgetBox(c) {
     ${add.length ? html`<label>Add a trade <select data-chg="tradeAdd"><option value="">Choose…</option>${options(add.map(t => [t, t]), null)}</select></label>` : ''}`;
 }
 
-const box = (id, title, body, sub = '') => html`<section class="card set-box" id="panel-${id}"><h3>${title}${sub ? html` <span class="muted">${sub}</span>` : ''}</h3>${body}</section>`;
+// v1.112.0 (owner, 15 Dec): every card of Settings folds; the first one of a page is open, and a card stays as it was left.
+const FIRST = new Set(['notifprefs', 'company', 'project', 'deploy', 'team', 'you']);
+const box = (id, title, body, sub = '', info = null) => fold({ id: `panel-${id}`, key: `${getSection()}:${id}`, title, fact: sub, info, first: FIRST.has(id) }, body);
 /** A row of tick boxes drawn as small pills. */
 const pills = list => html`<div class="pills">${list}</div>`;
-const panel = (id, title, sub, body) => (SECTION_OF[id] !== getSection() ? '' : html`
-  <section class="card" id="panel-${id}">
-    <div class="toolbar"><h2>${title}</h2><span class="muted">${sub}</span></div>
-    ${body()}
-  </section>`);
+const panel = (id, title, sub, body, info = null) => (SECTION_OF[id] !== getSection() ? '' : box(id, title, body(), sub, info));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // The pages of Settings, listed down the left with their icons, the way a settings screen
 // usually is: the list stays put and only the right side changes.
-const NAV = [['apps', 'Apps', 'apps'], ['prices', 'This project', 'dashboard'], ['access', 'Access rules', 'access'],   // v1.49.0: one People & Access (People row); this is the page rules
-  ['company', 'Company details', 'company'], ['links', 'Field Report and import', 'links'], ['bin', 'Recycle bin', 'backup']];
+// v1.112.0: the order the owner approved on 15 Dec
+const NAV = [['company', 'Company details', 'company'], ['prices', 'This project', 'dashboard'], ['access', 'People and access', 'access'],
+  ['links', 'Field Report and import', 'links'], ['apps', 'Apps', 'apps'], ['bin', 'Recycle bin', 'backup']];
 const link = ([k, label, ic]) => html`
       <a href="#${k}" class="side-link ${k === getSection() ? 'on' : ''}" ${k === getSection() ? html`aria-current="page"` : ''}>${icon(ic)}<span>${label}</span>${k === 'access' && store.requests.length ? html`<em title="Waiting for your approval">${store.requests.length}</em>` : ''}</a>`;
 // v0.24.0: My settings for everyone, then the Admin settings (backup and clear cache are the Admin's tools)
@@ -147,13 +145,12 @@ function signerBox() {
   if (!store.canApprove) return '';
   const s = signerOf(store.profile);
   return box('signer', 'Signing reports', html`
-    <p class="muted">Approve uses these on every report you approve, on every device.</p>
     <div class="grid2">
       <label>Name <input data-chg="signer" data-f="name" data-fk="sg-name" value="${s.name}" placeholder="Full name"></label>
       <label>Title <input data-chg="signer" data-f="title" data-fk="sg-title" value="${s.title}" placeholder="e.g. Project Engineer"></label>
     </div>
     <div class="sig-check">${s.sig ? html`<img src="${s.sig}" alt="Your signature">` : html`<span class="muted">No signature yet.</span>`}
-      <button type="button" class="btn small" data-act="signerSig">${s.sig ? 'Change signature' : 'Draw or upload signature'}</button></div>`);
+      <button type="button" class="btn small" data-act="signerSig">${s.sig ? 'Change signature' : 'Draw or upload signature'}</button></div>`, s.sig && s.name ? 'Set' : 'Not set yet', 'Approve uses these on every report you approve, on every device.');
 }
 
 /** v0.24.0: My settings, for everyone: theme, notifications, sign out and report a problem. */
@@ -163,19 +160,19 @@ function minePage() {
   return html`<div class="side settings">
     <div class="set-head"><h2>My settings</h2><span class="muted">${store.cloud ? store.user?.email || '' : 'Demo'}</span></div>
     <div class="set-cols">
-      ${box('theme', 'Look', html`<div class="seg" role="group" aria-label="Theme">${THEMES.map(([k, label]) => html`<button type="button" class="${t === k ? 'on' : ''}" aria-pressed="${t === k}" data-act="setTheme" data-t="${k}">${label}</button>`)}</div>`)}
-      ${box('notify', 'Notifications', html`
-        <p class="muted">${notif === 'granted' ? 'On for this device.' : notif === 'denied' ? 'Blocked in this browser. Allow notifications for this site in the browser settings, then reload.' : notif === 'none' ? 'This browser cannot show notifications.' : 'Off for this device.'}</p>
-        ${notif === 'default' ? html`<button type="button" class="btn" data-act="askNotify">Turn on for this device</button>` : ''}`)}
       ${box('notifprefs', 'Notifications I get', notifPrefsBox())}
+      ${box('notify', 'Notifications on this device', html`
+        <p class="muted">${notif === 'granted' ? 'On for this device.' : notif === 'denied' ? 'Blocked in this browser. Allow notifications for this site in the browser settings, then reload.' : notif === 'none' ? 'This browser cannot show notifications.' : 'Off for this device.'}</p>
+        ${notif === 'default' ? html`<button type="button" class="btn" data-act="askNotify">Turn on for this device</button>` : ''}`, notif === 'granted' ? 'On' : notif === 'denied' ? 'Blocked' : 'Off')}
       ${signerBox()}
+      ${box('theme', 'Look', html`<div class="seg" role="group" aria-label="Theme">${THEMES.map(([k, label]) => html`<button type="button" class="${t === k ? 'on' : ''}" aria-pressed="${t === k}" data-act="setTheme" data-t="${k}">${label}</button>`)}</div>`, THEMES.find(([k]) => k === t)?.[1] || '')}
       ${box('problem', 'Report a problem', html`
         <form data-form="reportProblem" class="entry">
           <textarea name="what" rows="3" required placeholder="What went wrong, and on which page?" aria-label="What went wrong" class="wide"></textarea>
           <button class="btn">Send to the Admin</button>
         </form>
         ${problemNotice ? html`<p class="ok">${problemNotice}</p>` : ''}`)}
-      ${store.cloud ? box('signout', 'Sign out', html`<p class="muted">Signed in as ${store.user?.email || ''} on this device.</p><button type="button" class="btn" data-act="signOutHere">Sign out</button>`) : ''}
+      ${store.cloud ? box('signout', 'Sign out', html`<p class="muted">Signed in as ${store.user?.email || ''} on this device.</p><button type="button" class="btn" data-act="signOutHere">Sign out</button>`, store.user?.email || '') : ''}
     </div>
   </div>`;
 }
@@ -414,7 +411,7 @@ function permsTab() {
     <tbody>${FEATURES.filter(f => f.app === app).map(row)}</tbody></table></div>`;
   const who = accPick ? reached(r, people(), accScope, accPick, '__none') : [];
   return html`<section class="card" id="panel-perms">
-    <div class="toolbar"><h2>Access rules</h2><span class="muted">The nearest wins: person, then position, then tier. You (Admin and GM) have everything.</span></div>
+    <div class="toolbar"><h2>Access rules</h2>${tip('The nearest wins: person, then position, then tier. The Admin and the GM have everything.', 'About Access rules')}</div>
     <div class="actions left">
       ${tabStrip([['grid', 'All positions'], ['tier', 'By tier'], ['pos', 'By position'], ['person', 'By person']], accScope, 'accScope')}
       <label>${accScope === 'tier' ? 'Tier' : accScope === 'pos' ? 'Position' : 'Person'} <select data-chg="accPick" aria-label="Which one">${options(list, accPick)}</select></label>
@@ -435,7 +432,7 @@ function gridView(r, users) {
   const cell = (p, f) => { if (f.admin) return html`<td class="c muted">—</td>`; const { v, from } = levelValue(r, 'pos', p.key, f.key, users); return html`<td class="c acc-cell ${v.includes('S') ? 'on' : ''} ${from === 'set here' ? 'own' : ''}"><button type="button" class="linkish" data-act="accOpen" data-id="${p.key}" title="${f.label} · ${p.words}: ${v || 'none'}">${v || '·'}</button></td>`; };
   const head = app => FEATURES.filter(f => f.app === app).map(f => html`<th class="c acc-h" title="${f.about}">${f.label}</th>`);
   return html`<section class="card" id="panel-perms">
-    <div class="toolbar"><h2>Access rules</h2><span class="muted">S sees · D does · N is told · bold: set here. A page nobody may see is hidden in CH and FR: not in the menu, search, Quick, links or notifications.</span></div>
+    <div class="toolbar"><h2>Access rules</h2>${tip('A page nobody may see is hidden in Central Hub and Field Report: not in the menu, search, Quick, links or notifications.', 'About Access rules')}<span class="muted">S sees · D does · N is told · bold: set here</span></div>
     <div class="actions left">${tabStrip([['grid', 'All positions'], ['tier', 'By tier'], ['pos', 'By position'], ['person', 'By person']], accScope, 'accScope')}</div>
     <div class="table-wrap"><table class="table compact acc-grid">
       <thead><tr><th>Position</th><th class="c">People</th><th class="c acc-app" colspan="${FEATURES.filter(f => f.app === 'fr').length}">Field Report</th><th class="c acc-app" colspan="${FEATURES.filter(f => f.app === 'ch').length}">Central Hub</th></tr>
@@ -513,13 +510,12 @@ function crewTab(c) {
     .sort((a, b) => (tradeOf(a) || '~').localeCompare(tradeOf(b) || '~') || natOf(a).localeCompare(natOf(b)) || nameOf(a).localeCompare(nameOf(b)));
   const rows = all.filter(x => !crewShow || (crewShow === 'none' ? !x.on.length : x.on.includes(crewShow)));
   return html`<section class="card" id="panel-crew">
-    <div class="toolbar"><h2>Allocated Crew</h2><span class="muted">Tick to put a person on a project, untick to take them off. Their place on the team, the Field Report lists and their sign-in follow.</span></div>
+    <div class="toolbar"><h2>Allocated Crew</h2>${tip('Their place on the team, the Field Report lists and their sign-in follow the ticks. A Project Engineer or Site Engineer is on one project at a time: their other boxes are greyed out. The role and day rate on each project are set on the person\'s record.', 'About Allocated Crew')}<span class="muted">Tick to put a person on a project, untick to take them off.</span></div>
     <div class="actions left"><label>Show <select data-chg="crewShow" aria-label="Who to show">${options([['', `Everybody (${all.length})`], ['none', 'On no project'], ...projects.map(p => [p.id, `On ${p.name}`])], crewShow)}</select></label></div>
     ${rows.length ? html`<div class="table-wrap"><table class="table compact crew-table">
       <thead><tr><th>Person</th>${projects.map(p => html`<th class="c">${p.name}${statusLabel(p) !== statusLabel({}) ? html`<br><span class="muted">${statusLabel(p)}</span>` : ''}</th>`)}<th>Sign-in</th></tr></thead>
       <tbody>${rows.map((x, i) => html`${i === 0 || tradeOf(rows[i - 1]) !== tradeOf(x) ? html`<tr class="crew-group"><th colspan="${projects.length + 2}">${tradeOf(x) || 'No trade'} <span class="muted">${rows.filter(y => tradeOf(y) === tradeOf(x)).length}</span></th></tr>` : ''}${crewRow(x, projects)}`)}</tbody>
     </table></div>` : html`<p class="empty">${all.length ? 'Nobody matches.' : 'Nobody yet. People are added under Crew, Employee data.'}</p>`}
-    <p class="muted">A Project Engineer or Site Engineer is on one project at a time: their other boxes are greyed out. The role and day rate on each project are set on the person's record (Crew, Employee data, Projects).</p>
   </section>`;
 }
 
@@ -538,20 +534,19 @@ function youTab() {
   return html`
     <div class="set-cols">
       ${box('you', 'You', html`
-        <p class="muted">Signed in as ${store.user.email}, the Admin. Only you can delete records, change settings, open HR and manage people.</p>
+        <p class="muted">Signed in as ${store.user.email}, the Admin.</p>
         <div class="grid2">
           <label>Your name <input data-chg="myProfile" data-f="name" data-fk="me-name" value="${store.profile.name}" placeholder="${store.user.name}"></label>
           <label>Your title <input data-chg="myProfile" data-f="title" data-fk="me-title" value="${store.profile.title}" placeholder="e.g. General Manager"></label>
         </div>
-        <p class="muted">Documents you approve are signed "${store.signature}".</p>`)}
+        <p class="muted">Documents you approve are signed "${store.signature}".</p>`, '', 'Only the Admin and the GM can delete records, change settings, open HR and manage people.')}
       ${store.isPrimary ? box('coowners', 'Executive Partners', html`
-        <p class="muted">An Executive Partner sees everything in both divisions, including HR and payroll, but cannot add, edit or delete anything, or change settings and permissions. Only you add or remove Executive Partners.</p>
         ${store.coOwners.length ? html`<ul class="list">${store.coOwners.map(e => html`<li class="split"><span>${e}</span><button class="btn ghost small" data-act="removeCoOwner" data-id="${e}">Remove</button></li>`)}</ul>` : html`<p class="muted">No Executive Partner yet.</p>`}
         <form data-form="coOwner" class="entry">
           <input type="email" name="email" placeholder="partner@gmail.com" required aria-label="Executive Partner's Google account" class="wide">
           <button class="btn primary">Make Executive Partner</button>
         </form>
-        ${coOwnerNotice ? html`<p class="${coOwnerBad ? 'bad' : 'ok'}">${coOwnerNotice}</p>` : ''}`) : ''}
+        ${coOwnerNotice ? html`<p class="${coOwnerBad ? 'bad' : 'ok'}">${coOwnerNotice}</p>` : ''}`, store.coOwners.length || 'None', 'An Executive Partner sees everything in both divisions, including HR and payroll, but cannot add, edit or delete anything, or change settings and permissions. Only you add or remove Executive Partners.') : ''}
       ${box('limits', 'Approval limits', limitsBox(), 'expenses')}
       ${box('rules', 'Database rules', html`
         <p class="muted">The database enforces who may read, change and delete. After an update, paste the rules in the Firebase console: Firestore Database, Rules, then Publish.</p>
@@ -578,10 +573,11 @@ function accessPage(c) {
   const asked = globalThis.sessionStorage?.getItem('pa-person');
   if (asked && !demo) { globalThis.sessionStorage.removeItem('pa-person'); who = asked; accTab = 'people'; }
   const tabs = demo ? [['crew', 'Allocated Crew'], ['perms', 'Access rules']]
-    : [['crew', 'Allocated Crew'], ['perms', 'Access rules'], ['you', 'Admin'], ['problems', 'Problems reported', store.faults.length || 0]];   // v1.47.0: Manpower and People are on People & Access
+    : [['crew', 'Allocated Crew'], ['perms', 'Access rules'], ['you', 'Approvals and Admin'], ['problems', 'Problems', store.faults.length || 0]];   // v1.47.0: Manpower and People are on People & Access
   return html`<div class="side settings">
-    <div class="set-head"><h2>Access rules</h2><span class="muted">You and ${plural(store.users.length, 'other')} can sign in</span></div>
+    <div class="set-head"><h2>People and access</h2><span class="muted">You and ${plural(store.users.length, 'other')} can sign in</span></div>
     ${projectBar(c, 'The switches link people to')}
+    <p class="muted project-bar-sub">People, their sign-in and their pay are in one place: <a href="#directory">Manpower Directory</a>.</p>
     ${tabStrip(tabs, accTab, 'accTab')}
     ${accTab === 'people' ? html`<p class="callout info small">Page ticks of one person. Who has access is ticked in the <a href="#directory">Manpower Directory</a>.</p>` : ''}
     ${demo ? html`<p class="muted">Nobody signs in to the demo, so People is only in the signed-in version. Access rules shows sample people.</p>` : ''}
@@ -653,21 +649,20 @@ function projectPage(c) {
           <label>Contract value <input type="number" min="0" step="any" data-chg="project" data-f="contractValue" data-fk="pj-contract" value="${p.contractValue}"></label>
           <label title="The labour line of the budget: crew and staff pay. Printed on the labour cost sheet (Payments).">Labour budget <input type="number" min="0" step="any" data-chg="project" data-f="labourBudget" data-fk="pj-labour" value="${p.labourBudget || ''}"></label>
         </div>`)}
-      ${box('tradebudget', 'Labour budget per trade', tradeBudgetBox(c), `in ${p.payCurrency || p.currency}`)}
+      ${box('tradebudget', 'Labour budget per trade', tradeBudgetBox(c), `in ${p.payCurrency || p.currency}`, 'Leave a trade empty to keep it on the one labour line. The actual comes from the approved daily reports at the trade\'s day pay (Manpower Directory).')}
     </div>
     <div class="actions left"><button class="btn danger" data-act="deleteProject">Delete this project</button></div>`;
 
   const site = html`
     <div class="set-cols">
       ${box('deploy', 'Where and what', html`
-        <p class="muted">A project shows for a person only when their email is linked (Team tab) and the project is Active. ${statusLabel(p)}.</p>
         <div class="grid2">
           <label>Status <select data-chg="project" data-f="status" data-fk="pj-status">${options(STATUSES, p.status || 'active')}</select></label>
           <label>Site location <input data-chg="project" data-f="location" data-fk="pj-location" maxlength="${LIMITS.location}" value="${p.location || ''}" placeholder="Town, site name, GPS"></label>
           <label>Site map link <input type="url" data-chg="project" data-f="mapLink" data-fk="pj-map" value="${p.mapLink || ''}" placeholder="https://maps.google.com/..."></label>
           <label>Layout or drawings link <input type="url" data-chg="project" data-f="layoutLink" data-fk="pj-layout" value="${p.layoutLink || ''}" placeholder="https://..."></label>
         </div>
-        <label>Scope of work <textarea data-chg="project" data-f="scope" data-fk="pj-scope" maxlength="${LIMITS.scope}" rows="4" placeholder="What this project covers">${p.scope || ''}</textarea></label>`)}
+        <label>Scope of work <textarea data-chg="project" data-f="scope" data-fk="pj-scope" maxlength="${LIMITS.scope}" rows="4" placeholder="What this project covers">${p.scope || ''}</textarea></label>`, statusLabel(p), 'A project shows for a person only when their email is linked (Team tab) and the project is Active.')}
     </div>`;
 
   const team = html`
@@ -742,9 +737,7 @@ function appsPage(c) {
           ${on < all.length ? html`<button class="btn small" data-act="appsAll">Switch all on</button>` : ''}
         </div>
       </section>
-      ${groups.map(grp => html`
-        <section class="apps-group">
-          <div class="apps-head"><h3>${grp.group}</h3><span class="muted">${grp.about}</span></div>
+      ${groups.map((grp, i) => fold({ id: `panel-apps-${i + 1}`, key: `apps:${grp.group}`, title: grp.group, fact: `${grp.apps.filter(a => appOn(g, a.page)).length} of ${grp.apps.length} on`, info: grp.about, first: i === 0 }, html`
           <div class="apps-grid">${grp.apps.map(a => {
             const live = appOn(g, a.page);
             return html`
@@ -754,8 +747,8 @@ function appsPage(c) {
                 <span class="app-state">${a.fixed ? 'Always on' : live ? 'On' : 'Off'}</span>
               </button>`;
           })}</div>
-        </section>`)}
-      <p class="muted">Who may open each app is set under Access rules.${inTrading() ? ' Installation apps are set from Installation.' : ' Pages a single project does not need are switched off under This project.'}</p>
+        `))}
+      <p class="muted">Who may open each app is set under People and access.${inTrading() ? ' Installation apps are set from Installation.' : ' Pages a single project does not need are switched off under This project.'}</p>
     </div>`;
 }
 /** v0.25.0: save the company calendar and write it on every project (each keeps its own week and days off). */
@@ -781,7 +774,6 @@ function calendarPanel(c) {
   const t = p.id === c.project.id ? targetFor(p, c.ws, c.today) : null;
   const own = ownWeekOf(p, cal);
   return html`
-    <p class="muted">Every project works this week and stops on these holidays, unless it has exceptions of its own below. The schedule, the target date, pay and the calendar sent to Field Report all use it.</p>
     <h4>Working week</h4>
     ${pills(WEEKDAYS.map((d, i) => html`<label class="check pill"><input type="checkbox" data-chg="calWeekday" data-d="${i}" ${cal.workDays.includes(i) ? 'checked' : ''}> ${d}</label>`))}
     <label>Public holidays and days nobody works, one date per line (YYYY-MM-DD)
@@ -810,8 +802,27 @@ export function render(c) {
   return html`
     ${nav()}
     <div class="side settings">
+    ${panel('company', 'Company letterhead', co.name || 'Name, address, bank details and logo for printed documents', () => html`
+        <div class="form">
+          <label>Company name <input data-chg="company" data-f="name" data-fk="co-name" value="${co.name || ''}"></label>
+          <label>Address <textarea data-chg="company" data-f="address" data-fk="co-addr" rows="2">${co.address || ''}</textarea></label>
+          <div class="grid2">
+            <label>Phone <input data-chg="company" data-f="phone" data-fk="co-phone" value="${co.phone || ''}"></label>
+            <label>Email <input data-chg="company" data-f="email" data-fk="co-email" value="${co.email || ''}"></label>
+          </div>
+          <label>Tax ID <input data-chg="company" data-f="taxId" data-fk="co-tax" value="${co.taxId || ''}"></label>
+          <label>Bank details for invoices <textarea data-chg="company" data-f="bank" data-fk="co-bank" rows="3">${co.bank || ''}</textarea></label>
+          <label>Logo <input type="file" accept="image/*" data-chg="logo"></label>
+          ${co.logo ? html`<div class="split"><img class="logo-preview" src="${co.logo}" alt="Company logo"><button class="btn ghost small" data-act="removeLogo">Remove logo</button></div>` : ''}
+          ${store.isAdmin ? html`<label>Company stamp (PNG with a clear background) <input type="file" accept="image/png" data-chg="stampPng"></label>
+          ${stampPng() ? html`<div class="split"><img class="logo-preview" src="${stampPng()}" alt="Company stamp"><button class="btn ghost small" data-act="removeStamp">Remove stamp</button></div>` : ''}
+          <p class="muted">The Admin and Office people see it and may add it, with their own signature, to letters, invoices, quotations, purchase orders, client reports and payslips; every use is logged below.</p>
+          ${sealUses()}` : ''}
+        </div>`, 'Printed at the top of every invoice, quotation, purchase order and report. Shared by all projects.')}
+
+    ${inTrading() ? '' : panel('calendar', 'Company calendar', 'The working week and holidays of every project', () => calendarPanel(c), 'Every project works this week and stops on these holidays, unless it has exceptions of its own. The schedule, the target date, pay and the calendar sent to Field Report all use it.')}
+
     ${panel('fx', 'Currency', 'USD; staff pay in USD or ETB', () => html`
-        <p class="muted">Contracts, costs, invoices and payments to the company are in USD only. Staff pay is in USD or ETB, chosen per person in their HR agreement (and for day rates, on Payments). Each ETB pay keeps its own ETB-to-USD rate, typed with that pay.</p>
         ${(() => {
           const left = [...foreignSummary(g, store.projects, store.company), ...((store.ws?.ledger || []).some(e => isForeign(e.currency)) ? [`Costs of ${p.name} in another currency`] : [])];
           return left.length ? html`<div class="card"><b>Still in other currencies</b>
@@ -826,31 +837,10 @@ export function render(c) {
               <button class="btn primary" data-act="convertCurrencies">Convert these to USD</button> <button class="btn ghost" data-act="closePlan">Cancel</button></div>` : ''}
           </div>` : html`<p class="ok">Everything is in USD, and staff pay in USD or ETB.</p>`;
         })()}
-        ${fxNotice ? html`<p class="ok">${fxNotice}</p>` : ''}`)}
-
-    ${inTrading() ? '' : panel('calendar', 'Company calendar', 'The working week and holidays of every project', () => calendarPanel(c))}
-
-    ${panel('company', 'Company letterhead', co.name || 'Name, address, bank details and logo for printed documents', () => html`
-        <p class="muted">Printed at the top of every invoice, quotation, purchase order and report. Shared by all projects.</p>
-        <div class="form">
-          <label>Company name <input data-chg="company" data-f="name" data-fk="co-name" value="${co.name || ''}"></label>
-          <label>Address <textarea data-chg="company" data-f="address" data-fk="co-addr" rows="2">${co.address || ''}</textarea></label>
-          <div class="grid2">
-            <label>Phone <input data-chg="company" data-f="phone" data-fk="co-phone" value="${co.phone || ''}"></label>
-            <label>Email <input data-chg="company" data-f="email" data-fk="co-email" value="${co.email || ''}"></label>
-          </div>
-          <label>Tax ID <input data-chg="company" data-f="taxId" data-fk="co-tax" value="${co.taxId || ''}"></label>
-          <label>Bank details for invoices <textarea data-chg="company" data-f="bank" data-fk="co-bank" rows="3">${co.bank || ''}</textarea></label>
-          <label>Logo <input type="file" accept="image/*" data-chg="logo"></label>
-          ${co.logo ? html`<div class="split"><img class="logo-preview" src="${co.logo}" alt="Company logo"><button class="btn ghost small" data-act="removeLogo">Remove logo</button></div>` : ''}
-          ${store.isAdmin ? html`<label>Company stamp (PNG with a clear background) <input type="file" accept="image/png" data-chg="stampPng"></label>
-          ${stampPng() ? html`<div class="split"><img class="logo-preview" src="${stampPng()}" alt="Company stamp"><button class="btn ghost small" data-act="removeStamp">Remove stamp</button></div>` : ''}
-          <p class="muted">v0.53.0: kept in the database, never in Git. The Admin and Office people see it and may add it, with their own signature, to letters, invoices, quotations, purchase orders, client reports and payslips; every use is logged below.</p>
-          ${sealUses()}` : ''}
-        </div>`)}
+        ${fxNotice ? html`<p class="ok">${fxNotice}</p>` : ''}`, 'Contracts, costs, invoices and payments to the company are in USD only. Staff pay is in USD or ETB, chosen per person in their HR agreement (and for day rates, on Payments). Each ETB pay keeps its own ETB-to-USD rate, typed with that pay.')}
 
     ${panel('monthly', 'Paid monthly', 'By tier: Tiers 1, 2, 3 and 5 monthly (Payroll), Tier 4 by the day (Payments)', () => html`
-        <p class="muted">Since v0.48.0 the tier of a person's positions decides how they are paid; set positions in the Manpower Directory.</p>`)}
+        <p class="muted">The tier of a person's positions decides how they are paid; set positions in the Manpower Directory.</p>`)}
     </div>`;
 }
 

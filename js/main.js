@@ -914,14 +914,20 @@ document.addEventListener('click', e => {
 /** v1.46.0 (QA B1): the server's own weekly copy, made each week without anyone's browser. */
 export const serverText = s => {
   const base = 'The server makes a full copy by itself once a week (the 8 latest are kept), including the logs. Download one and use Import JSON to restore it.';
-  if (!s?.at) return `No server copy yet. ${base}`;
+  const full = s?.fullAt ? ` Complete copy (every record, also site reports and signed files): ${new Date(s.fullAt).toLocaleString()}, ${s.records} records. The first one of each year is kept for good.` : ' The complete copy is not made yet: the server makes it tonight.';   // v1.111.0 (R4)
+  if (!s?.at) return `No server copy yet. ${base}${full}`;
   const fail = s.error ? ` The last try failed on ${new Date(s.failedAt).toLocaleString()}: ${s.error}` : '';
-  return `Last server copy: ${new Date(s.at).toLocaleString()} (${s.projects} projects, ${Math.round(s.bytes / 1024)} KB).${fail} ${base}`;
+  return `Last server copy: ${new Date(s.at).toLocaleString()} (${s.projects} projects, ${Math.round(s.bytes / 1024)} KB).${fail} ${base}${full}`;
 };
 async function serverLine() { $('#bk-server-line').textContent = serverText(await store.serverBackup()); }
 $('#bk-server-get').addEventListener('click', async () => {
   status('Downloading the server copy…');
   try { const text = await store.serverBackupFile(); downloadText(`central-hub-server-${JSON.parse(text).exportedAt?.slice(0, 10) || stamp()}.json`, text, 'application/json'); status('Server copy downloaded.'); }
+  catch (err) { status(`Not downloaded: ${err.message}`); }
+});
+$('#bk-full-get').addEventListener('click', async () => {   // v1.111.0 (R4)
+  status('Downloading the complete copy…');
+  try { downloadText(`central-hub-full-${((await store.serverBackup())?.fullAt || '').slice(0, 10) || stamp()}.ndjson.gz`, await store.serverFullFile(), 'application/gzip'); status('Complete copy downloaded. It holds pay and HR records: keep it in a safe place.'); }
   catch (err) { status(`Not downloaded: ${err.message}`); }
 });
 $('#bk-server-now').addEventListener('click', async () => {

@@ -467,6 +467,13 @@ export const store = {
     if (!res.ok) throw new Error((await res.text()) || `The server answered ${res.status}.`);
     return res.text();
   },
+  /** v1.111.0 (R4): the complete copy (every record), as the zipped file itself. */
+  async serverFullFile() {
+    if (!api?.idToken) throw new Error('Not signed in to the cloud.');
+    const res = await fetch(`${SERVER_BACKUP_URL}?full=1`, { headers: { Authorization: `Bearer ${await api.idToken()}` } });
+    if (!res.ok) throw new Error((await res.text()) || `The server answered ${res.status}.`);
+    return res.blob();
+  },
   /** v1.99.0: the address of an uploaded client form file (Admin only; storage.rules). */
   cloudFileUrl(path) { if (!api?.fileUrl) throw new Error('Not signed in to the cloud.'); return api.fileUrl(path); },
   callServer(name, data) { if (!api?.call) throw new Error('Not signed in to the cloud.'); return api.call(name, data); },
